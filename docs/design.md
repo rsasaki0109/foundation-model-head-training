@@ -148,6 +148,10 @@ segmentation (mIoU). A task is about 40 lines: `fit`, `loss`, `metrics`, `postpr
 
 ### 4.7 Robotics and Physical AI
 
+- `lerobot:` source: LeRobot datasets (v3.0 multi-episode files and v2.x per-episode files,
+  video or image features) read with pyarrow + PyAV, without depending on `lerobot`.
+  Episodes are decoded one at a time and cached (LRU). Frames are matched to rows by
+  timestamp inside the episode's window of the shared mp4.
 - `episodes:` source: one `.npz` per episode (`images`, `actions`, optional `state`).
   Every frame becomes a sample whose target is the next *H* actions (action chunking).
 - `history=k` stacks the features of the previous *k* frames (velocity information) without
@@ -178,7 +182,7 @@ segmentation (mIoU). A task is about 40 lines: `fit`, `loss`, `metrics`, `postpr
 
 - `--shard i/n` extraction plus `fmht store merge` for multi-machine extraction
 - PCA / product-quantised compression of patch tokens
-- LeRobot dataset adapter; multi-camera fusion head; diffusion / flow-matching policy head
+- multi-camera fusion head; language-conditioned policies (LeRobot `task_index`); diffusion / flow-matching policy head
 - feature-space world model head (predict z<sub>t+1</sub> from z<sub>t</sub>, a<sub>t</sub>; DINO-WM style)
 - depth and keypoint tasks; video-clip sources for V-JEPA 2
 - torchao int8 / int4 backbone quantisation; ONNX / OpenVINO backbone export

@@ -43,7 +43,8 @@
   - 複数バックボーンの特徴量融合（DINOv2 + SigLIP 2 など）
   - VLM のテキスト埋め込みによるゼロショット初期化
 - **ロボティクス / Physical AI**
-  - エピソード形式のデータセットに対応し、行動チャンク、フレーム履歴、エピソード単位の検証分割を扱えます
+  - **LeRobot データセット**（v3.0 / v2.x）を Hub から直接読み込めます。シンプルな `.npz` エピソード形式にも対応します
+  - 行動チャンク、フレーム履歴、エピソード単位の検証分割を扱えます
   - 閉ループ制御用の `PolicyRunner` があります
   - `fmht latency` でレイテンシを測り、制御周期に間に合うバックボーンを選べます
 - **ベンチマーク**
@@ -80,6 +81,22 @@ fmht extract dinov2-s episodes:data/reach --chunk 8 --out feats/reach
 fmht train --train feats/reach/train --head mlp --history 2 --epochs 60 --out runs/reach
 fmht latency runs/reach
 ```
+
+### LeRobot データセット
+
+Hub 上の LeRobot データセット（codebase v3.0 / v2.x、動画・画像どちらの形式も）をそのまま読み込めます。
+`lerobot` パッケージ本体は不要です（pyarrow と PyAV で直接読みます）。
+
+```bash
+pip install "foundation-model-head-training[hf,lerobot]"
+fmht extract dinov2-s lerobot:lerobot/pusht --chunk 16 --out feats/pusht
+fmht train --train feats/pusht/train --head mlp --history 2 --out runs/pusht
+```
+
+- 各フレームのターゲットは、そのフレームからの行動チャンク（`--chunk`）です。
+- `observation.state` は `state` 入力になります。
+- 検証データはエピソード単位で分割します。
+- マルチカメラのデータセットは、`--camera` ごとに抽出してから融合して学習します。
 
 ## CPU で効率よく回すコツ
 

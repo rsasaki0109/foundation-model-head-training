@@ -32,8 +32,9 @@ timm = ["timm>=1.0"]
 openclip = ["open_clip_torch>=2.24"]
 datasets = ["datasets>=2.18", "torchvision>=0.16"]
 onnx = ["onnx>=1.15"]
-all = ["foundation-model-head-training[hf,timm,openclip,datasets,onnx]"]
-dev = ["pytest>=7", "ruff>=0.5", "foundation-model-head-training[hf,timm]"]
+lerobot = ["pyarrow>=14", "av>=12", "huggingface_hub>=0.24"]
+all = ["foundation-model-head-training[hf,timm,openclip,datasets,onnx,lerobot]"]
+dev = ["pytest>=7", "ruff>=0.5", "foundation-model-head-training[hf,timm,lerobot]"]
 
 [project.scripts]
 fmht = "fmht.cli:app"

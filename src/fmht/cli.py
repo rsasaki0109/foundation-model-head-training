@@ -48,6 +48,18 @@ def _kv(s: str | None) -> dict[str, Any]:
     return out
 
 
+def _int_ranges(s: str) -> list[int]:
+    """'0-3,7' -> [0, 1, 2, 3, 7]"""
+    out: list[int] = []
+    for part in s.split(","):
+        if "-" in part.strip()[1:]:
+            a, b = part.split("-", 1)
+            out.extend(range(int(a), int(b) + 1))
+        elif part.strip():
+            out.append(int(part))
+    return out
+
+
 def _sweep(s: str | None) -> dict[str, list[Any]]:
     """'lr=1e-3,3e-3 weight_decay=0,1e-4' -> {'lr': [...], 'weight_decay': [...]}"""
     out: dict[str, list[Any]] = {}
@@ -150,7 +162,9 @@ def extract(
     shard: str | None = typer.Option(
         None, help="i/n: extract only shard i of n (multi-machine); merge with `fmht store merge`"
     ),
-    chunk: int | None = typer.Option(None, help="episodes: action chunk length"),
+    chunk: int | None = typer.Option(None, help="episodes/lerobot: action chunk length"),
+    camera: str | None = typer.Option(None, help="episodes/lerobot: camera key, e.g. observation.images.top"),
+    episodes: str | None = typer.Option(None, help="episodes/lerobot: episode indices, e.g. 0-49 or 0,3,7"),
     overwrite: bool = typer.Option(False),
 ) -> None:
     """Run the frozen backbone once and cache features (resumable)."""
@@ -175,7 +189,13 @@ def extract(
         num_threads=threads,
     )
     bb = load_backbone(backbone, image_size=image_size)
-    kw = {"chunk": chunk} if chunk else {}
+    kw: dict[str, Any] = {}
+    if chunk:
+        kw["chunk"] = chunk
+    if camera:
+        kw["camera"] = camera
+    if episodes:
+        kw["episodes"] = _int_ranges(episodes)
     for sp in _csv(split) or ["train"]:
         src = open_source(data, split=sp, **kw)
         if limit:

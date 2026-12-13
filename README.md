@@ -46,8 +46,9 @@ Face Hub, so other people can skip the expensive step entirely.
   - tasks: classification, multi-label, regression, segmentation, **robot policy**
   - **multi-backbone fusion** (e.g. DINOv2 + SigLIP 2) and **zero-shot text init** for VLMs
 - **Robotics and Physical AI.**
-  - episode datasets with **action chunking**, frame **history**, and episode-grouped
-    validation
+  - **LeRobot datasets** (v3.0 / v2.x) straight from the Hub, plus a simple `.npz` episode
+    format
+  - **action chunking**, frame **history**, and episode-grouped validation
   - `PolicyRunner` for closed-loop control
   - `fmht latency` to check that a backbone fits your control rate
 - **Benchmarks.** One command produces accuracy × fit time × throughput × store size ×
@@ -88,7 +89,8 @@ fmht export  runs/pets head.onnx
 
 Data specs: `folder:` (ImageNet layout), `csv:` / `jsonl:` (path, label or numeric
 targets, multi-label `a;b`), `tv:CIFAR10` (torchvision), `hf:beans` (HF datasets),
-`seg:` (images/ + masks/), `episodes:` (robot demos), `synthetic:shapes` (offline demo).
+`seg:` (images/ + masks/), `episodes:` (robot demos, .npz), `lerobot:` (LeRobot Hub
+datasets, v3.0 / v2.x), `synthetic:shapes` (offline demo).
 
 ## Python API
 
@@ -128,6 +130,43 @@ runner = PolicyRunner(Predictor.load("runs/reach"), execute=4)   # receding hori
 runner.reset()
 action = runner.act(camera_image, state=joint_state)
 ```
+
+### LeRobot datasets
+
+Any [LeRobot](https://github.com/huggingface/lerobot) dataset on the Hub (codebase
+**v3.0** and **v2.x**, video or image features) can be used directly. The adapter reads
+parquet and mp4 with `pyarrow` + `PyAV`, so the `lerobot` package is not required.
+
+```bash
+pip install "foundation-model-head-training[hf,lerobot]"
+fmht extract dinov2-s lerobot:lerobot/pusht --chunk 16 --out feats/pusht
+fmht extract dinov2-s lerobot:lerobot/aloha_sim_insertion_human --camera observation.images.top \
+     --episodes 0-39 --out feats/aloha
+fmht train --train feats/pusht/train --head mlp --history 2 --out runs/pusht
+```
+
+- Each frame's target is its action chunk (`--chunk`).
+- `observation.state` becomes the `state` input.
+- Validation holds out whole episodes.
+- `extra_keys=["next.reward", "next.success"]` keeps reward/success columns for reward models.
+- Multi-camera datasets: extract once per `--camera` and train on the fused stores
+  (`--train cam_a,cam_b`).
+- See [`examples/lerobot_policy.py`](examples/lerobot_policy.py).
+
+Real data: `lerobot/pusht`, episodes 0-119 (14.3k frames), frozen DINOv2-S, 4 vCPUs.
+Extraction took 8.3 min (28.9 frames/s; video decoding is not the bottleneck). Validation
+uses 12 held-out episodes, and actions are in pixels:
+
+| policy | next-action MAE | 16-step chunk MAE | fit |
+|---|---|---|---|
+| repeat current state (no learning) | 14.3 | 46.7 | - |
+| `ridge` on state only | 13.7 | 41.1 | <1 s |
+| DINOv2-S + `logreg` | **12.6** | 34.5 | 26 s |
+| DINOv2-S + `mlp` | 14.7 | **31.2** | 9 s |
+
+The visual features mainly help to predict *where the agent will go next* (chunk error
+-24% compared with state only). These are offline numbers; closed-loop success in the
+PushT simulator was not measured.
 
 Measured with [`examples/robot_reach_policy.py`](examples/robot_reach_policy.py)
 (100 toy demos, frozen DINOv2-S, 4 vCPUs). A `ridge` policy fits in **0.1 s**. In closed

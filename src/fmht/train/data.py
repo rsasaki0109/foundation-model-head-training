@@ -117,7 +117,7 @@ class FeatureData:
             if self._hist is not None and len(shape) == 1:
                 out[f"{name}~h{self.history}"] = (shape[0] * self.history,)
         for e in self.extras:
-            if e not in ("episode_index", "frame_index", "action_pad"):
+            if e not in ("episode_index", "frame_index", "action_pad", "task_index"):
                 out[e] = tuple(self._extras[e].shape[1:]) or (1,)
         return out
 
