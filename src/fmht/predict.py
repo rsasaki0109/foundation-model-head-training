@@ -50,8 +50,10 @@ class Predictor:
         device: str = "auto",
         backbones: list[Backbone] | None = None,
         pca: dict[str, torch.Tensor] | None = None,
+        run_dir: str | Path | None = None,
     ):
         self.head, self.task, self.config = head.eval(), task, config
+        self.run_dir = None if run_dir is None else Path(run_dir)
         self.pca = dict(pca or {})
         self.device = resolve_device(device)
         feats = config["features"]
@@ -63,7 +65,7 @@ class Predictor:
     @classmethod
     def load(cls, run_dir: str | Path, device: str = "auto") -> Predictor:
         head, task, cfg = load_head(run_dir)
-        return cls(head, task, cfg, device, pca=load_pca(run_dir))
+        return cls(head, task, cfg, device, pca=load_pca(run_dir), run_dir=run_dir)
 
     @property
     def backbones(self) -> list[Backbone]:
@@ -71,6 +73,10 @@ class Predictor:
             self._backbones = []
             for spec, ex in zip(self.specs, self.extracts):
                 bb = backbone_from_spec(spec, ex.get("image_size"))
+                if self.run_dir is not None and self.config.get("lora") and not self._backbones:
+                    from .finetune import apply_lora_from_run
+
+                    apply_lora_from_run(bb, self.run_dir, self.config)
                 self._backbones.append(bb.to(self.device))
         return self._backbones
 

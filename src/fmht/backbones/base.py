@@ -144,6 +144,15 @@ class Backbone(torch.nn.Module):
     def forward_tokens(self, pixels: torch.Tensor, layers: list[int]) -> TokenOutput:  # pragma: no cover
         raise NotImplementedError
 
+    # ------------------------------------------------------------------ partial fine-tuning
+    def top_blocks(self, start: int) -> list[torch.nn.Module]:
+        """Transformer blocks ``start..L-1`` (for LoRA on the top of a frozen model)."""
+        raise NotImplementedError(f"{type(self).__name__} does not support partial fine-tuning")
+
+    def forward_from(self, hidden: torch.Tensor, start: int) -> torch.Tensor:
+        """Run blocks ``start..L-1`` (+ final norm) on cached layer ``start-1`` tokens (B, T, D)."""
+        raise NotImplementedError(f"{type(self).__name__} does not support partial fine-tuning")
+
     def encode_text(self, texts: list[str]) -> torch.Tensor:
         raise NotImplementedError(f"{self.spec.name} has no text tower (needed for zero-shot head init)")
 
@@ -188,7 +197,8 @@ def pool_tokens(
 
     pool kinds: ``cls`` (first prefix token, falls back to mean for models without CLS),
     ``mean`` (mean of patch tokens), ``pooled`` (model's own global embedding),
-    ``patch`` (patch tokens on a ``patch_grid`` x ``patch_grid`` grid), ``max`` (max over patches).
+    ``patch`` (patch tokens on a ``patch_grid`` x ``patch_grid`` grid), ``max`` (max over patches),
+    ``tokens`` (the raw full sequence, cached for partial fine-tuning of the top blocks).
     """
     fields: dict[str, torch.Tensor] = {}
     p = out.num_patches
@@ -209,6 +219,8 @@ def pool_tokens(
                 fields[name] = patches.amax(1)
             elif kind == "patch":
                 fields[name] = _pool_grid(patches, out.grid, patch_grid)
+            elif kind == "tokens":  # the full sequence (prefix + patches): input of `forward_from`
+                fields[name] = h
             else:
                 raise ValueError(f"unknown pool kind {kind!r}")
     if "pooled" in pool:

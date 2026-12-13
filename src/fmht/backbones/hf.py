@@ -192,6 +192,29 @@ class HFBackbone(Backbone):
                 hidden.append(out.hidden_states[i + 1])  # hidden_states[0] is the embedding output
         return TokenOutput(hidden=hidden, layers=idx, grid=grid, pooled=pooled)
 
+    # ------------------------------------------------------------------ partial fine-tuning
+    def _encoder_parts(self) -> tuple[Any, Any]:
+        enc = getattr(self.model, "encoder", None)
+        layers = getattr(enc, "layer", None) or getattr(enc, "layers", None)
+        norm = getattr(self.model, "layernorm", None) or getattr(self.model, "post_layernorm", None)
+        if layers is None or norm is None or self.kind not in ("generic",):
+            raise NotImplementedError(
+                f"partial fine-tuning supports ViT-style encoders (DINOv2, ViT, I-JEPA); not {self.spec.name}"
+            )
+        return layers, norm
+
+    def top_blocks(self, start: int) -> list[torch.nn.Module]:
+        layers, _ = self._encoder_parts()
+        return list(layers[start:])
+
+    def forward_from(self, hidden: torch.Tensor, start: int) -> torch.Tensor:
+        layers, norm = self._encoder_parts()
+        h = hidden.to(self._dtype)
+        for blk in layers[start:]:
+            out = blk(h)
+            h = out[0] if isinstance(out, (tuple, list)) else out
+        return norm(h)
+
     # ------------------------------------------------------------------ text (zero-shot init)
     @property
     def has_text(self) -> bool:

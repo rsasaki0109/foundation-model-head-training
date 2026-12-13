@@ -77,3 +77,12 @@ class ToyBackbone(Backbone):
         by_layer = dict(zip(order, hidden))
         g = pixels.shape[-1] // self.spec.patch_size
         return TokenOutput(hidden=[by_layer[i] for i in idx], layers=idx, grid=(g, g))
+
+    def top_blocks(self, start: int) -> list[nn.Module]:
+        return list(self.net.blocks[start:])
+
+    def forward_from(self, hidden: torch.Tensor, start: int) -> torch.Tensor:
+        h = hidden
+        for blk in self.net.blocks[start:]:
+            h = blk(h)
+        return self.net.norm(h)

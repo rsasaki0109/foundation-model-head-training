@@ -479,6 +479,34 @@ def world(
     console.print(f"{m['train_pairs']} train / {m['val_pairs']} val transitions" + (f" -> {out}" if out else ""))
 
 
+@app.command()
+def finetune(
+    run_dir: Path = typer.Argument(..., help="run directory of a head trained on cached features"),
+    store: Path = typer.Argument(..., help="store of intermediate tokens: extract --pool tokens --layers <k>"),
+    out: Path = typer.Option(..., help="output run directory"),
+    val_store: Path | None = typer.Option(None),
+    rank: int = typer.Option(8, help="LoRA rank"),
+    alpha: float = typer.Option(16.0, help="LoRA scale numerator (update scale = alpha / rank)"),
+    epochs: int = typer.Option(3),
+    lr: float = typer.Option(3e-4, help="LoRA learning rate"),
+    head_lr: float = typer.Option(1e-4, help="head learning rate"),
+    batch_size: int = typer.Option(64),
+    val_fraction: float = typer.Option(0.1),
+    seed: int = typer.Option(0),
+) -> None:
+    """Stage 2: LoRA-fine-tune the blocks above the cached layer together with a trained head."""
+    from .finetune import finetune as _finetune
+
+    m = _finetune(run_dir, store, out, val_store=val_store, rank=rank, alpha=alpha, epochs=epochs, lr=lr,
+                  head_lr=head_lr, batch_size=batch_size, val_fraction=val_fraction, seed=seed)
+    t = Table("metric", "before", "after")
+    for k, v in m["before"].items():
+        t.add_row(k, f"{v:.4f}", f"{m['after'][k]:.4f}")
+    console.print(t)
+    tm = m["timings"]
+    console.print(f"blocks {tm['blocks']}, {tm['lora_params']:,} LoRA params, {tm['fit_s']} s -> {out}")
+
+
 # ---------------------------------------------------------------------- store management
 
 
