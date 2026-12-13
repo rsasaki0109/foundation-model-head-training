@@ -447,6 +447,10 @@ def _train_sgd(cfg, task, in_shapes, stats, train_data, val_data, y_train, y_val
         if bar is not None:
             bar.stop()
 
+    for r in runs:  # epochs=0 (e.g. pure zero-shot text init) or every run skipped evaluation
+        if r["best"] is None:
+            r["best"] = evaluate_head(r["head"], task, val_data)[task.primary]
+            r["best_state"] = {k: v.detach().clone() for k, v in r["head"].state_dict().items()}
     best_run = None
     for r in runs:
         if r["best"] is not None and (best_run is None or task.better(r["best"], best_run["best"])):

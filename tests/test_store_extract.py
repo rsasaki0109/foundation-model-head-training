@@ -92,3 +92,20 @@ def test_episode_source_and_policy_extras(tmp_path):
     st = fmht.extract("toy-vit", src, tmp_path / "s", num_workers=0, progress=False)
     assert set(st.extras) == {"episode_index", "frame_index", "action_pad", "state"}
     assert np.array_equal(st.extra("frame_index")[:6], np.arange(6))
+
+
+def test_shards_merge_equals_single_run(tmp_path):
+    from fmht.data import ShardSource
+    from fmht.store import merge_stores
+
+    src = fmht.open_source("synthetic:shapes", n=50)
+    full = fmht.extract("toy-vit", src, tmp_path / "full", num_workers=0, progress=False)
+    parts = [
+        fmht.extract("toy-vit", ShardSource(src, i, 3), tmp_path / f"p{i}", num_workers=0, progress=False)
+        for i in range(3)
+    ]
+    merged = merge_stores([p.path for p in parts], tmp_path / "merged")
+    assert merged.n == 50 and merged.complete
+    assert torch.allclose(merged.load("cls"), full.load("cls"))
+    assert np.array_equal(merged.targets(), full.targets())
+    assert merged.keys() == full.keys()

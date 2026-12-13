@@ -1,0 +1,19 @@
+# CIFAR-10 with a frozen DINOv2-S on a CPU.
+# fmht run recipes/cifar10_dinov2.yaml
+name: cifar10-dinov2s
+backbone: dinov2-s
+data: tv:CIFAR10
+splits: {train: train, test: test}
+limit: {train: 10000, test: 2000}   # remove for the full dataset (~30 min on 8 cores)
+extract:
+  pool: [cls, mean, patch]
+  patch_grid: 4
+  storage: float16
+  batch_size: 32
+heads:
+  - {head: ridge}
+  - {head: logreg}
+  - {head: linear, epochs: 30, sweep: {lr: [0.001, 0.003, 0.01]}}
+  - {head: mlp, epochs: 30, feature_aug: {noise: 0.1, mixup: 0.2}}
+  - {head: ep, epochs: 30, lr: 0.003}
+out: runs/cifar10-dinov2s

@@ -1,0 +1,92 @@
+# foundation-model-head-training (`fmht`)
+
+**基盤モデルを凍結し、特徴量を一度だけ抽出・キャッシュして、CPU でも数秒〜数分で下流タスクのヘッドを学習するフレームワーク**
+
+[English README](README.md) · [設計・関連研究](docs/design.md)
+
+## なぜ必要か
+
+下流タスク（分類・回帰・セグメンテーション・ロボットの方策など）の多くは、凍結した基盤モデルの特徴量に小さなヘッドを載せるだけで十分な精度が出ます。
+重いのはバックボーンの順伝播ですが、その結果はヘッドに依存しません。
+それでも一般的な学習コードは、エポックごと・ハイパーパラメータ試行ごとにこの計算をやり直しています。
+そのため GPU が前提になっています。
+
+`fmht` はバックボーンを**一度だけ**実行し、特徴量をコンパクトな**特徴量ストア**に保存します。
+ストアはコンテンツアドレス方式で、中断しても再開できます。
+以降の学習はすべてこのキャッシュ上で行います。
+安価な CPU マシンで数時間〜数日かけて特徴量を作れば、その後は新しいヘッドもタスクもハイパーパラメータ探索も、数秒〜数分で終わります。
+作った特徴量ストアは Hugging Face Hub で共有できるので、他の人は一番重い工程を丸ごと省けます。
+
+**GPU を持たない個人開発者でも、基盤モデルを使って実用的な学習ができる**ようにすることが目標です。
+
+## 主な特徴
+
+- **多様な基盤モデルを同じ API で扱える**
+  - 対応モデル: DINOv2 / DINOv3、I-JEPA / V-JEPA 2、SigLIP 2 / CLIP、C-RADIO、timm / open_clip の任意のモデル、独自モデル
+  - CLS トークンとレジスタトークンの数は自動で判定します
+- **特徴量抽出と学習の分離**
+  - 同じ設定での再実行はキャッシュヒットになり、計算をやり直しません
+  - 設定を変えると別のキャッシュになるため、古い特徴量を誤って使うことはありません
+  - 数日がかりの抽出を途中で止めても、続きから再開できます
+- **省メモリなストレージ**
+  - 保存形式は fp16 / bf16 / int8 から選べます
+  - `.npy` の memmap なので、RAM に収まらない規模のデータでも学習できます
+  - パッチトークンのグリッドプーリング、多層特徴量、データ拡張したビューのキャッシュに対応します
+- **CPU 向けの学習エンジン**
+  - Ridge 回帰は、1 回の固有値分解ですべての正則化係数の解を求めます
+  - L-BFGS によるロジスティック回帰、NCM、k-NN も使えます
+  - **並列ハイパーパラメータ探索**: バッチを 1 回取り出すだけで、全設定を同時に学習します
+  - 特徴空間でのデータ拡張（LOFF-TA 風）を学習時に追加コストなしで適用します
+- **多様なヘッドとタスク**
+  - ヘッド: 線形、MLP、Attentive probe、Efficient probe (EP)、Dense、多層融合
+  - タスク: 分類、マルチラベル、回帰、セグメンテーション、**ロボット方策**
+  - 複数バックボーンの特徴量融合（DINOv2 + SigLIP 2 など）
+  - VLM のテキスト埋め込みによるゼロショット初期化
+- **ロボティクス / Physical AI**
+  - エピソード形式のデータセットに対応し、行動チャンク、フレーム履歴、エピソード単位の検証分割を扱えます
+  - 閉ループ制御用の `PolicyRunner` があります
+  - `fmht latency` でレイテンシを測り、制御周期に間に合うバックボーンを選べます
+- **ベンチマーク**
+  - 精度、学習時間、スループット、ストアサイズ、ピーク RAM、**金額コスト**を一覧で出力します
+  - `fmht estimate` で、手元の CPU で N 枚の抽出に何時間かかるかを事前に見積もれます
+- **GPU があれば自動で使用**（CUDA / MPS、fp16 / bf16 autocast）
+- **CLI と Python API**、YAML レシピ、ヘッドの ONNX エクスポート
+
+## インストールと使い方
+
+```bash
+pip install "foundation-model-head-training[hf]"
+
+fmht doctor                                       # ハードウェア情報と CPU チューニングのヒント
+fmht estimate dinov2-s --images 100000            # 抽出にかかる時間の見積もり
+fmht extract dinov2-s folder:data/pets --split train,val --out feats/pets
+fmht train --train feats/pets/train --val feats/pets/val --head logreg --out runs/pets
+fmht train --train feats/pets/train --val feats/pets/val --head linear --sweep "lr=1e-3,3e-3,1e-2"
+fmht predict runs/pets cat.jpg
+```
+
+```python
+import fmht
+train = fmht.extract("dinov2-s", "tv:CIFAR10", split="train")
+res = fmht.train(train, head="logreg", out_dir="runs/c10")
+fmht.Predictor.load("runs/c10").predict(["img.jpg"])
+```
+
+## ロボット方策（行動クローニング）
+
+```bash
+fmht demo-data reach data/reach
+fmht extract dinov2-s episodes:data/reach --chunk 8 --out feats/reach
+fmht train --train feats/reach/train --head mlp --history 2 --epochs 60 --out runs/reach
+fmht latency runs/reach
+```
+
+## CPU で効率よく回すコツ
+
+1. まず `fmht estimate` で所要時間を見積もる
+2. 解像度が最大の調整ポイント（`--image-size 160` で 224 px の約 2 倍速）
+3. AVX512-BF16 や AMX に対応した CPU では `--precision bf16`
+4. パッチトークンを保存するときは `--storage int8 --patch-grid 8`
+5. ヘッドは `ridge` / `logreg` から始め、次に `linear` / `mlp` を `--sweep` 付きで、最後に `ep` / `attentive`
+
+詳しいベンチマーク結果は [README.md](README.md#benchmarks) を、設計と関連研究の調査は [docs/design.md](docs/design.md) を参照してください。

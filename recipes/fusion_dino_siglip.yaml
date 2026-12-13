@@ -1,0 +1,10 @@
+# Multi-backbone fusion: DINOv2 (geometry/texture) + SigLIP 2 (semantics/language).
+name: fusion
+backbone: [dinov2-s, siglip2-b]
+data: folder:data/my_dataset      # data/my_dataset/{train,val}/<class>/*.jpg
+splits: {train: train, val: val}
+extract: {pool: [cls, mean], storage: float16}
+heads:
+  - {head: logreg}
+  - {head: mlp, epochs: 40}
+out: runs/fusion

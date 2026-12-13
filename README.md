@@ -1,1 +1,183 @@
-# placeholder
+# foundation-model-head-training (`fmht`)
+
+**Freeze a foundation model, cache its features once, and train task heads in seconds on a CPU.**
+
+[日本語の README はこちら](README.ja.md) · [Design notes and related work](docs/design.md)
+
+```
+ images ──► frozen DINOv2/v3 · JEPA · SigLIP 2 · CLIP · RADIO ──► feature store (once) ──► heads (seconds, many times)
+                                                                  fp16/int8 · memmap         ridge · logreg · linear · mlp
+                                                                  resumable · shareable      attentive · EP · dense · policy
+```
+
+Most downstream uses of a foundation model (classifiers, regressors, segmenters, robot
+policies) only need a small head on top of frozen features. The backbone forward pass is
+the expensive part, and it does not depend on the head. Yet typical training code repeats
+it for every epoch and every hyper-parameter trial, which is why most of this work assumes
+a GPU.
+
+`fmht` runs the backbone **exactly once**, stores the features in a compact,
+content-addressed, resumable **feature store**, and does everything else on that cache.
+On a cheap CPU box, featurising runs for hours to days. After that, every new head, task or
+hyper-parameter sweep takes seconds to minutes. Feature stores can be shared on the Hugging
+Face Hub, so other people can skip the expensive step entirely.
+
+## Highlights
+
+- **Many foundation models, one API.** DINOv2 / DINOv2-registers / **DINOv3**, **I-JEPA**,
+  **V-JEPA 2**, **SigLIP 2** / SigLIP / CLIP, C-RADIO, any `timm` or `open_clip` model, or
+  your own (`py:my_pkg:build`). CLS and register tokens are detected automatically.
+- **Extraction is separate from training.** A content-addressed cache means the same command
+  is an instant cache hit, a changed config can never reuse stale features, and an
+  interrupted multi-day run **resumes** where it stopped.
+- **Compact, out-of-core storage.** fp16 / bf16 / **int8** (per-vector scale), `.npy`
+  memmaps for datasets larger than RAM, patch tokens pooled to a configurable grid,
+  multi-layer features, and **augmented views cached** at extraction time.
+- **CPU-first training engine.**
+  - closed-form **ridge** (every λ from one eigendecomposition)
+  - full-batch **L-BFGS logreg**, plus **NCM** and **k-NN** baselines
+  - **parallel hyper-parameter sweeps**: each batch is gathered once and feeds every config
+  - storage-dtype RAM residency, no DataLoader overhead
+  - free feature-space augmentation (noise, dropout, mixup, token drop, grid flip;
+    LOFF-TA-style)
+- **Many heads and tasks.**
+  - heads: linear, MLP, **attentive probe**, **efficient probe (EP)**, dense/segmentation,
+    multi-layer fusion
+  - tasks: classification, multi-label, regression, segmentation, **robot policy**
+  - **multi-backbone fusion** (e.g. DINOv2 + SigLIP 2) and **zero-shot text init** for VLMs
+- **Robotics and Physical AI.**
+  - episode datasets with **action chunking**, frame **history**, and episode-grouped
+    validation
+  - `PolicyRunner` for closed-loop control
+  - `fmht latency` to check that a backbone fits your control rate
+- **Benchmarks.** One command produces accuracy × fit time × throughput × store size ×
+  peak RAM × **$ cost**. `fmht estimate` predicts how long your CPU needs for N images.
+- **GPU when available.** CUDA / MPS are used automatically for extraction, with
+  fp16 / bf16 autocast.
+- **Python API and CLI**, YAML recipes, ONNX export of heads.
+
+## Install
+
+```bash
+pip install "foundation-model-head-training[hf]"          # + Hugging Face backbones
+pip install "foundation-model-head-training[all]"         # + timm, open_clip, datasets, onnx
+# CPU-only torch wheels are much smaller:
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+## 60-second tour (CLI)
+
+```bash
+fmht doctor                                   # hardware + CPU tuning tips
+fmht models                                   # curated backbone zoo
+fmht estimate dinov2-s --images 100000        # how long will extraction take here?
+
+# 1) extract once (resumable, cached)   data/pets/{train,val}/<class>/*.jpg
+fmht extract dinov2-s folder:data/pets --split train,val --out feats/pets
+
+# 2) train heads in seconds
+fmht train --train feats/pets/train --val feats/pets/val --head logreg --out runs/pets
+fmht train --train feats/pets/train --val feats/pets/val --head linear \
+           --sweep "lr=1e-3,3e-3,1e-2 weight_decay=0,1e-4"          # 6 configs, one pass
+
+# 3) use it
+fmht predict runs/pets cat.jpg dog.jpg
+fmht latency runs/pets
+fmht export  runs/pets head.onnx
+```
+
+Data specs: `folder:` (ImageNet layout), `csv:` / `jsonl:` (path, label or numeric
+targets, multi-label `a;b`), `tv:CIFAR10` (torchvision), `hf:beans` (HF datasets),
+`seg:` (images/ + masks/), `episodes:` (robot demos), `synthetic:shapes` (offline demo).
+
+## Python API
+
+```python
+import fmht
+
+train = fmht.extract("dinov2-s", "tv:CIFAR10", split="train")
+test  = fmht.extract("dinov2-s", "tv:CIFAR10", split="test")
+
+res = fmht.train(train, head="logreg", test_stores=test, out_dir="runs/c10")
+print(res.metrics)          # {'val_acc': ..., 'test_acc': ..., ...}
+print(res.timings)          # fit seconds, peak RSS, head params, ...
+
+pred = fmht.Predictor.load("runs/c10")
+pred.predict(["img.jpg"])["label"]
+```
+
+More examples:
+
+- [`examples/quickstart.py`](examples/quickstart.py): offline, about 30 s
+- [`examples/robot_reach_policy.py`](examples/robot_reach_policy.py)
+- [`examples/zero_shot_init.py`](examples/zero_shot_init.py)
+- YAML recipes in [`recipes/`](recipes) (`fmht run recipes/cifar10_dinov2.yaml`)
+
+## Robotics: behaviour cloning on frozen features
+
+```bash
+fmht demo-data reach data/reach               # toy visuomotor episodes (.npz: images, actions, state)
+fmht extract dinov2-s episodes:data/reach --chunk 8 --pool cls,mean,patch --patch-grid 4 --out feats/reach
+fmht train --train feats/reach/train --head mlp --history 2 --epochs 60 --out runs/reach
+fmht latency runs/reach                        # e.g. ~30 ms / ~30 Hz on a laptop CPU
+```
+
+```python
+from fmht.predict import Predictor, PolicyRunner
+runner = PolicyRunner(Predictor.load("runs/reach"), execute=4)   # receding horizon
+runner.reset()
+action = runner.act(camera_image, state=joint_state)
+```
+
+Episodes are `*.npz` files with `images (T,H,W,3)`, `actions (T,A)` and optional
+`state (T,S)`. Each frame's target is the next `chunk` actions. Validation holds out whole
+episodes.
+
+## Benchmarks
+
+`fmht bench` writes `results.json` and `results.md`. CIFAR-10 (5k train / 2k test subset,
+224 px, fp16 store), on a **4-vCPU cloud container, no GPU**:
+
+<!-- BENCH_TABLE -->
+
+## Heads
+
+| head | what | when |
+|---|---|---|
+| `ncm`, `knn` | nearest class mean / cosine k-NN | instant sanity baselines |
+| `ridge` | closed form, all λ at once | the first thing to run; also regression and policy |
+| `logreg` | full-batch L-BFGS with weight-decay path | strong, deterministic linear probe |
+| `linear`, `mlp` | SGD, parallel sweeps, mixup / feature augmentation | best accuracy on vectors |
+| `attentive` | cross-attention over patch tokens | JEPA / MAE features, spatial tasks |
+| `ep` | projection-free multi-query attentive probe | attentive-probe gains at ~linear cost |
+| `dense` | per-patch decoder | segmentation |
+| `layerfuse` | learned weighting of several layers | mid-level features matter (robotics, fine-grained) |
+
+## How it compares
+
+|                          | fmht | timm / HF | official probe code (DINOv2, V-JEPA) | CLIP_benchmark | LeRobot |
+|--------------------------|:----:|:---------:|:------------------------------------:|:--------------:|:-------:|
+| persistent feature cache | ✅ resumable, content-addressed, int8 | – | – | partial | – |
+| CPU-first training       | ✅ | – | – | ✅ (logreg) | – |
+| many model families      | ✅ | ✅ | single family | CLIP | few |
+| attentive / EP probes    | ✅ | – | ✅ (GPU) | – | – |
+| robot policy heads       | ✅ | – | – | – | ✅ (end-to-end) |
+| share features on the Hub | ✅ | – | – | – | – |
+| cost / time benchmarks   | ✅ | – | – | – | – |
+
+See [docs/design.md](docs/design.md) for the survey, architecture and roadmap.
+
+## Contributing
+
+```bash
+pip install -e ".[dev]" && pytest && ruff check src tests
+```
+
+Adding a backbone means implementing `forward_tokens`. Adding a head or task is one class.
+Pull requests are welcome, especially new backbone adapters, tasks (depth, keypoints),
+robot dataset adapters (LeRobot) and CPU speed-ups.
+
+## License
+
+Apache-2.0. Model weights keep their own licences: DINOv3 and some others are gated or
+non-commercial, so check the model card.

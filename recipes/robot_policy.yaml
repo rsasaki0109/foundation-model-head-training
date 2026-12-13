@@ -1,0 +1,13 @@
+# Behaviour cloning from frozen features. Generate toy data first:
+#   fmht demo-data reach data/reach
+name: reach-policy
+backbone: dinov2-s
+data: episodes:data/reach
+data_kwargs: {chunk: 8}
+splits: {train: train}            # validation = held-out episodes
+extract: {pool: [cls, mean, patch], patch_grid: 4, augment: light}
+heads:
+  - {head: ridge}
+  - {head: mlp, epochs: 60, history: 2, lr: 0.001}
+  - {head: ep, epochs: 60, lr: 0.003}
+out: runs/reach-policy

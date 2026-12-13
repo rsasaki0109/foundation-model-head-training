@@ -246,3 +246,56 @@ class FeatureStore:
 
     def __repr__(self) -> str:
         return f"FeatureStore({self.path}, n={self.n}, views={self.views}, fields={list(self.fields)})"
+
+
+def merge_stores(paths: list[str | Path], out: str | Path) -> FeatureStore:
+    """Concatenate stores (e.g. shards extracted on different machines) along samples."""
+    from ..utils import stable_hash
+
+    stores = [FeatureStore.open(p) for p in paths]
+    if not stores:
+        raise ValueError("nothing to merge")
+    ref = stores[0]
+    for st in stores:
+        if not st.complete:
+            raise ValueError(f"{st.path} is incomplete")
+        if st.backbone != ref.backbone or st.fields != ref.fields or st.views != ref.views:
+            raise ValueError(f"{st.path} was extracted with a different backbone/config than {ref.path}")
+    n = sum(st.n for st in stores)
+    tspec = ref.meta.get("targets")
+    meta = {k: v for k, v in ref.meta.items() if k in ("backbone", "extract")}
+    meta["key"] = stable_hash([st.meta.get("key") for st in stores])
+    meta["dataset"] = {
+        **ref.meta.get("dataset", {}),
+        "fingerprint": {
+            "type": "merged",
+            "parts": [st.meta.get("dataset", {}).get("fingerprint") for st in stores],
+        },
+    }
+    merged = FeatureStore.create(
+        out,
+        n=n,
+        views=ref.views,
+        fields={k: (tuple(v["shape"]), v["dtype"]) for k, v in ref.fields.items()},
+        meta=meta,
+        targets=None if tspec is None else (tuple(tspec["shape"]), tspec["dtype"]),
+        extras={k: (tuple(v["shape"]), v["dtype"]) for k, v in ref.extras.items()},
+    )
+    off = 0
+    keys: list[str] = []
+    for st in stores:
+        for name in ref.fields:
+            data, scale = st.raw(name)
+            merged._memmap(f"fields/{name}.npy", "r+")[:, off : off + st.n] = data
+            if scale is not None:
+                merged._memmap(f"fields/{name}.scale.npy", "r+")[:, off : off + st.n] = scale
+        if tspec is not None:
+            merged._memmap("targets.npy", "r+")[off : off + st.n] = st.targets()
+        for name in ref.extras:
+            merged._memmap(f"extras/{name}.npy", "r+")[off : off + st.n] = st.extra(name)
+        keys += st.keys()
+        off += st.n
+    (merged.path / "keys.txt").write_text("".join(k + "\n" for k in keys))
+    secs = sum(float(st.meta.get("stats", {}).get("seconds", 0)) for st in stores)
+    merged.flush(n, complete=True, stats={"seconds": secs, "merged_from": [str(st.path) for st in stores]})
+    return merged

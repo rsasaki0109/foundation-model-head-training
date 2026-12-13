@@ -147,6 +147,9 @@ def extract(
     quantize: str | None = typer.Option(None, help="int8: dynamic int8 backbone (CPU, experimental)"),
     threads: int | None = typer.Option(None),
     limit: int | None = typer.Option(None, help="random subset of N samples per split"),
+    shard: str | None = typer.Option(
+        None, help="i/n: extract only shard i of n (multi-machine); merge with `fmht store merge`"
+    ),
     chunk: int | None = typer.Option(None, help="episodes: action chunk length"),
     overwrite: bool = typer.Option(False),
 ) -> None:
@@ -177,6 +180,11 @@ def extract(
         src = open_source(data, split=sp, **kw)
         if limit:
             src = SubsetSource(src, n=limit)
+        if shard:
+            from .data import ShardSource
+
+            i, n = (int(x) for x in shard.split("/"))
+            src = ShardSource(src, i, n)
         dest = (out / sp) if out else None
         st = do_extract(bb, src, dest, split=sp, config=cfg, overwrite=overwrite)
         s = st.summary()
@@ -480,6 +488,15 @@ def store_pull(repo_id: str, out: Path | None = typer.Option(None)) -> None:
     from .store import pull_store
 
     console.print(f"downloaded -> {pull_store(repo_id, out)}")
+
+
+@store_app.command("merge")
+def store_merge(out: Path, stores: list[Path]) -> None:
+    """Concatenate stores (e.g. shards from several machines) into one."""
+    from .store import merge_stores
+
+    st = merge_stores(stores, out)
+    console.print(f"merged {len(stores)} stores -> {st.path} ({st.n} samples)")
 
 
 @store_app.command("gc")
