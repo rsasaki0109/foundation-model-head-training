@@ -19,8 +19,10 @@ the cost changes completely:
 | trying a new head or task | re-run everything | reuse the cache |
 | sharing | share code and hope | share the feature store (HF Hub) |
 
-On a 4-core CPU, DINOv2-S runs at about 30 img/s at 224 px. That is about 2.6 M images per
-day, enough to featurise ImageNet-1k in about 12 hours. After that, every head trains in seconds.
+Measured on a 4-vCPU cloud container: DINOv2-S extracts 33 img/s at 224 px. That is
+about 2.8 M images per day, enough to featurise ImageNet-1k in about 11 hours. Frozen
+DINOv2-S plus `logreg` reaches 96.2% on CIFAR-10 from 5k labels with 1.6 s of head
+training (see `docs/benchmarks/`). After that, every head trains in seconds.
 
 ## 2. Related work and the gap
 
@@ -154,6 +156,9 @@ segmentation (mIoU). A task is about 40 lines: `fit`, `loss`, `metrics`, `postpr
   execution (`act`).
 - `fmht latency` reports end-to-end ms and Hz on the target CPU, so you can pick a backbone
   that fits the control rate.
+- Demonstrations need recovery data. The toy `reach` generator injects DART-style noise
+  into executed actions. Without it, a frozen-feature BC policy reached only about half the
+  goals in closed loop. With it, the policy reached nearly all of them (final distance 0.35 to 0.02).
 - Language-aligned backbones (SigLIP 2) and agglomerative backbones (RADIO) make it easy to
   test which representation suits a given manipulation task.
 

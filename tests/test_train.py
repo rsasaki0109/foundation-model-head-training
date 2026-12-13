@@ -160,3 +160,10 @@ def test_onnx_export(tmp_path, shapes_stores):
     y = sess.run(None, feeds)[0]
     ref = p.head({k: torch.from_numpy(v) for k, v in feeds.items()}).detach().numpy()
     assert np.allclose(y, ref, atol=1e-4)
+
+
+def test_vector_heads_flatten_patch_inputs(shapes_stores):
+    tr, va = shapes_stores
+    res = fmht.train(tr, va, head="ridge", inputs=["patch"], progress=False)
+    assert res.head.vector_dim == 16 * 64  # 4x4 grid x dim, not silently dropped
+    assert res.metrics["val_acc"] > 0.3

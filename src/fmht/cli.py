@@ -421,13 +421,14 @@ def demo_data(
     out: Path = typer.Argument(Path("data/reach")),
     episodes: int = typer.Option(40),
     steps: int = typer.Option(30),
+    dart_noise: float = typer.Option(0.02, help="noise on executed actions (recovery data)"),
 ) -> None:
     """Generate an offline toy dataset (reach: visuomotor episodes for policy heads)."""
     from .data import make_reach_episodes
 
     if kind != "reach":
         raise typer.BadParameter("only 'reach' is available (classification demo: synthetic:shapes)")
-    console.print(f"wrote -> {make_reach_episodes(out, episodes, steps)}")
+    console.print(f"wrote -> {make_reach_episodes(out, episodes, steps, dart_noise=dart_noise)}")
 
 
 # ---------------------------------------------------------------------- store management

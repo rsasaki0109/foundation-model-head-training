@@ -119,7 +119,7 @@ More examples:
 fmht demo-data reach data/reach               # toy visuomotor episodes (.npz: images, actions, state)
 fmht extract dinov2-s episodes:data/reach --chunk 8 --pool cls,mean,patch --patch-grid 4 --out feats/reach
 fmht train --train feats/reach/train --head mlp --history 2 --epochs 60 --out runs/reach
-fmht latency runs/reach                        # e.g. ~30 ms / ~30 Hz on a laptop CPU
+fmht latency runs/reach                        # DINOv2-S: ~40 ms / ~25 Hz on 4 vCPUs
 ```
 
 ```python
@@ -129,16 +129,52 @@ runner.reset()
 action = runner.act(camera_image, state=joint_state)
 ```
 
+Measured with [`examples/robot_reach_policy.py`](examples/robot_reach_policy.py)
+(100 toy demos, frozen DINOv2-S, 4 vCPUs). A `ridge` policy fits in **0.1 s**. In closed
+loop it brings the agent from an average distance of 0.35 to **0.021** from a goal that is
+only visible in pixels. One lesson is built into the demo generator (`--dart-noise`):
+without noise-injected demonstrations, the same policy reached only about half the goals
+because of compounding errors. Frozen features do not remove the need for recovery data.
+
 Episodes are `*.npz` files with `images (T,H,W,3)`, `actions (T,A)` and optional
 `state (T,S)`. Each frame's target is the next `chunk` actions. Validation holds out whole
 episodes.
 
 ## Benchmarks
 
-`fmht bench` writes `results.json` and `results.md`. CIFAR-10 (5k train / 2k test subset,
-224 px, fp16 store), on a **4-vCPU cloud container, no GPU**:
+`fmht bench` writes `results.json` and `results.md`. Test accuracy (%) on CIFAR-10
+(5k train / 2k test subset, 224 px, fp16 store), on a **4-vCPU cloud container with no GPU**:
 
-<!-- BENCH_TABLE -->
+| backbone (params) | extract img/s | store (5k, fp16) | ncm | knn | ridge | logreg | linear (3-lr sweep) | mlp | ep (patch 8x8) |
+|---|---|---|---|---|---|---|---|---|---|
+| toy-vit (random, 0.1M) | 3275 | 40 MB | 23.7 | 30.5 | 35.8 | 36.9 | 36.4 | 38.0 | 34.6 |
+| clip-b32 (88M) | 41 | 374 MB | 89.2 | 91.6 | 94.0 | 93.6 | 93.5 | 93.3 | 92.4 |
+| **dinov2-s (22M)** | **33** | 242 MB | 94.9 | 95.5 | 95.8 | **96.2** | 96.0 | **96.5** | 95.8 |
+| siglip2-b (86M) | 11 | 484 MB | 93.2 | 94.0 | 95.7 | 95.6 | 95.5 | 95.6 | 95.8 |
+
+Head fit times for DINOv2-S on 4 vCPUs: ncm 0.008 s · knn 0.04 s · ridge 0.09 s · logreg 1.6 s ·
+linear (3 configs in parallel, 30 epochs) 1.0 s · mlp 3.3 s · ep 23 s. Extracting the 7k
+images took 3.6 min (about $0.006 at $0.10/h). The store sizes include an 8x8 patch grid
+for the `ep` head; with `cls,mean` only, DINOv2-S needs 7.5 MB per 5k images.
+
+Takeaways:
+
+- A frozen **DINOv2-S reaches 96% on CIFAR-10 from 5k labels**. Training the head takes
+  seconds on a CPU, and a GPU is not needed at any stage.
+- The `toy-vit` row is the random-features baseline: almost all of the accuracy comes from
+  pre-training.
+- Closed-form `ridge` is within 0.7 points of the best head and fits 20 to 35x faster than
+  logreg or mlp.
+  Run it first.
+- Smaller can be better on CPU: DINOv2-S beats the 4x larger SigLIP 2-B here and extracts
+  3x faster.
+
+Reproduce:
+
+```bash
+fmht bench --backbones toy-vit,clip-b32,dinov2-s,siglip2-b --data tv:CIFAR10 \
+  --heads ncm,knn,ridge,logreg,linear,mlp,ep --limit-train 5000 --limit-test 2000 --price-per-hour 0.10
+```
 
 ## Heads
 

@@ -49,6 +49,10 @@ class Head(nn.Module):
         }
 
     def vector_names(self) -> list[str]:
+        """Inputs consumed as a flat vector. Vector heads flatten patch grids (P*D) too, so a
+        linear/ridge readout can use spatial layout; patch heads keep them as tokens."""
+        if self.kind == "vector":
+            return list(self._names)
         return [n for n in self._names if len(self.inputs[n]) == 1]
 
     def patch_names(self) -> list[str]:
@@ -60,7 +64,7 @@ class Head(nn.Module):
 
     @property
     def vector_dim(self) -> int:
-        return sum(self.inputs[n][-1] for n in self.vector_names())
+        return sum(math.prod(self.inputs[n]) for n in self.vector_names())
 
 
 class LinearHead(Head):
