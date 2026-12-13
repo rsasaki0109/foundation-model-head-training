@@ -176,6 +176,18 @@ fmht bench --backbones toy-vit,clip-b32,dinov2-s,siglip2-b --data tv:CIFAR10 \
   --heads ncm,knn,ridge,logreg,linear,mlp,ep --limit-train 5000 --limit-test 2000 --price-per-hour 0.10
 ```
 
+### Few labels? Start from text (VLM backbones)
+
+With `--text-init "a photo of a {}."` the linear head is initialised from SigLIP 2 / CLIP
+text embeddings. That makes it a zero-shot classifier before any training, which then gets
+fine-tuned on your labels. CIFAR-10 with SigLIP 2-B on CPU
+([`examples/zero_shot_init.py`](examples/zero_shot_init.py)):
+
+| labels | logreg | text-init linear |
+|---|---|---|
+| 0 | n/a | **95.2%** (zero-shot) |
+| 40 (4 per class) | 90.3% | **95.4%** |
+
 ## Heads
 
 | head | what | when |
