@@ -6,7 +6,8 @@
   "chunk": 16,
   "success": "coverage > 0.95",
   "features": "frozen DINOv2-S, lerobot/pusht all 206 episodes (25,650 frames), pool cls,mean,patch(4x4)",
-  "machine": "4 vCPU, no GPU"
+  "machine": "4 vCPU, no GPU",
+  "keypoint_features": "full 16x16 DINOv2-S patch grid, PCA 384->64 (92.0% variance), spatial softmax with 32 keypoints + state"
  },
  "execute_8": {
   "stay": {
@@ -116,6 +117,32 @@
    "val_chunk_mae": 27.63826560974121,
    "fit_s": 0.0,
    "eval_s": 83.47608542442322
+  }
+ },
+ "execute_16_keypoints": {
+  "flow-kp-sample": {
+   "success_rate": 0.0,
+   "avg_max_coverage": 0.3941156569881594,
+   "val_action_mae": 11.166967391967773,
+   "val_chunk_mae": 24.932132720947266,
+   "fit_s": 984.297,
+   "eval_s": 91.97267603874207
+  },
+  "flow-kp": {
+   "success_rate": 0.04,
+   "avg_max_coverage": 0.4242847628849121,
+   "val_action_mae": 11.166967391967773,
+   "val_chunk_mae": 24.932132720947266,
+   "fit_s": 0.0,
+   "eval_s": 89.55252194404602
+  },
+  "mlp-kp": {
+   "success_rate": 0.0,
+   "avg_max_coverage": 0.21242397744555164,
+   "val_action_mae": 13.23848819732666,
+   "val_chunk_mae": 29.019412994384766,
+   "fit_s": 271.683,
+   "eval_s": 88.45763444900513
   }
  }
 }

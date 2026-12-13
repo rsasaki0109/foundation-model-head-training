@@ -195,11 +195,18 @@ the goal; raw numbers are in
 | DINOv2-S + `mlp`, 2-frame history | 0.114 | - |
 | DINOv2-S patch tokens + `ep` | 0.130 | - |
 | DINOv2-S + `flow` (noise-free path) | 0.142 | 0.302 |
-| DINOv2-S + `flow`, sampled | **0.267** | **0.335** |
+| DINOv2-S + `flow`, sampled | 0.267 | 0.335 |
+| 16×16 patch tokens (PCA 64) + 32 spatial-softmax keypoints + `mlp` | - | 0.212 |
+| 16×16 patch tokens (PCA 64) + 32 spatial-softmax keypoints + `flow`, sampled | - | 0.394 |
+| 16×16 patch tokens (PCA 64) + 32 spatial-softmax keypoints + `flow` | - | **0.424** (2 / 50 succeed) |
 
 What this shows:
 
-- **No policy succeeds.** Success (coverage > 95%) was 0 / 50 for every policy. End-to-end
+- **Where things are matters most.** Spatial-softmax keypoints over the full patch grid
+  (`head_kwargs={"keypoints": 32}` with a `patch` input) gave the best result. Coverage rose
+  from 0.30 to 0.42 for the flow head, and 2 of 50 episodes succeeded. A global embedding
+  blurs exactly the pose information that pushing needs.
+- **Real success is still rare.** Success (coverage > 95%) was 0-2 / 50 for every policy. End-to-end
   image policies reach about 0.7-0.9 average coverage on this task (Diffusion Policy, IBC,
   LSTM-GMM), and the Diffusion Policy paper reports that *frozen* pretrained encoders fall
   well short of fine-tuned ones here. A frozen global embedding of a 96×96 render does not
