@@ -70,6 +70,55 @@ class Head(nn.Module):
 COND_INPUTS = ("task_onehot",)  # conditioning inputs (language instruction)
 
 
+class SpatialSoftmax(nn.Module):
+    """Patch tokens (B, P, D) -> K expected 2-D keypoints (B, 2K) (Levine et al. 2016; robomimic).
+
+    Each of K learned channels scores every patch; a softmax over positions turns the scores
+    into an attention map whose centre of mass is an (x, y) coordinate in [-1, 1]. Robot
+    policies need *where* things are; a global embedding blurs exactly that.
+    """
+
+    def __init__(self, dim: int, k: int):
+        super().__init__()
+        self.k = k
+        self.norm = nn.LayerNorm(dim)
+        self.proj = nn.Linear(dim, k)
+        self.log_temp = nn.Parameter(torch.zeros(()))
+
+    def forward(self, tokens: torch.Tensor) -> torch.Tensor:
+        b, p, _ = tokens.shape
+        g = int(round(p**0.5))
+        w = (self.proj(self.norm(tokens)).transpose(1, 2) / self.log_temp.exp()).softmax(-1)  # (B, K, P)
+        lin = torch.linspace(-1.0, 1.0, g, device=tokens.device, dtype=tokens.dtype)
+        ys, xs = torch.meshgrid(lin, lin, indexing="ij")
+        coords = torch.stack([xs.reshape(-1), ys.reshape(-1)], -1)  # (P, 2), row-major like the tokens
+        return (w @ coords).flatten(1)
+
+
+class _KeypointMixin:
+    """Optional spatial-softmax encoding of the (single) patch input for vector heads."""
+
+    def _setup_keypoints(self, k: int) -> None:
+        pn = self.patch_names()
+        if k and len(pn) != 1:
+            raise ValueError(f"keypoints={k} needs exactly one patch input (got {pn}); add 'patch' to inputs")
+        self.kp = SpatialSoftmax(self.inputs[pn[0]][-1], k) if k else None
+
+    def _flat_names(self, exclude: tuple[str, ...] = ()) -> list[str]:
+        names = [n for n in self.vector_names() if n not in exclude]
+        return [n for n in names if len(self.inputs[n]) == 1] if self.kp is not None else names
+
+    def _flat_dim(self, exclude: tuple[str, ...] = ()) -> int:
+        d = sum(math.prod(self.inputs[n]) for n in self._flat_names(exclude))
+        return d + (2 * self.kp.k if self.kp is not None else 0)
+
+    def _flat(self, x: dict[str, torch.Tensor], exclude: tuple[str, ...] = ()) -> torch.Tensor:
+        parts = [x[n].flatten(1) for n in self._flat_names(exclude)]
+        if self.kp is not None:
+            parts.append(self.kp(x[self.patch_names()[0]]))
+        return torch.cat(parts, -1)
+
+
 class LinearHead(Head):
     """Linear readout (also the module produced by ridge / logreg / ncm).
 
@@ -107,7 +156,7 @@ class LinearHead(Head):
         return self.fc(self.drop(self.concat_vectors(self.normed(batch))))
 
 
-class MLPHead(Head):
+class MLPHead(_KeypointMixin, Head):
     """MLP over the concatenated vector inputs.
 
     With a conditioning input (``task_onehot``) and ``film=True`` (the default), the
@@ -126,11 +175,13 @@ class MLPHead(Head):
         depth: int = 2,
         dropout: float = 0.1,
         film: bool = True,
+        keypoints: int = 0,
         **_: Any,
     ):
         super().__init__(inputs, out_dim, stats)
+        self._setup_keypoints(keypoints)
         self.cond_names = [n for n in self._names if n in COND_INPUTS] if film else []
-        d = self.vector_dim - sum(math.prod(self.inputs[n]) for n in self.cond_names)
+        d = self._flat_dim(tuple(self.cond_names))
         cdim = sum(math.prod(self.inputs[n]) for n in self.cond_names)
         self.hidden_layers = nn.ModuleList()
         self.film = nn.ModuleList()
@@ -147,7 +198,7 @@ class MLPHead(Head):
 
     def forward(self, batch):
         x = self.normed(batch)
-        h = torch.cat([x[n].flatten(1) for n in self.vector_names() if n not in self.cond_names], -1)
+        h = self._flat(x, tuple(self.cond_names))
         c = torch.cat([batch[n].flatten(1) for n in self.cond_names], -1) if self.cond_names else None
         for i, layer in enumerate(self.hidden_layers):
             h = layer(h)
@@ -300,7 +351,7 @@ class LayerFusionHead(Head):
         return dict(zip(self.vector_names(), self.alpha.softmax(0).tolist()))
 
 
-class FlowPolicyHead(Head):
+class FlowPolicyHead(_KeypointMixin, Head):
     """Conditional flow-matching (rectified flow) head for multimodal action chunks.
 
     A regression head averages the modes of a multimodal demonstration distribution (go left
@@ -323,11 +374,13 @@ class FlowPolicyHead(Head):
         time_dim: int = 64,
         noise_scale: float = 0.0,
         dropout: float = 0.0,
+        keypoints: int = 0,
         **_: Any,
     ):
         super().__init__(inputs, out_dim, stats)
         self.steps, self.time_dim, self.noise_scale = steps, time_dim, noise_scale
-        self.cond = nn.Sequential(nn.Linear(self.vector_dim, hidden), nn.GELU(), nn.LayerNorm(hidden))
+        self._setup_keypoints(keypoints)
+        self.cond = nn.Sequential(nn.Linear(self._flat_dim(), hidden), nn.GELU(), nn.LayerNorm(hidden))
         layers: list[nn.Module] = []
         d = out_dim + hidden + time_dim
         for _ in range(depth - 1):
@@ -346,7 +399,7 @@ class FlowPolicyHead(Head):
         return self.vel(torch.cat([x, c, self._temb(t)], -1))
 
     def condition(self, batch) -> torch.Tensor:
-        return self.cond(self.concat_vectors(self.normed(batch)))
+        return self.cond(self._flat(self.normed(batch)))
 
     def integrate(self, c: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
         dt = 1.0 / self.steps

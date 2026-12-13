@@ -1,5 +1,7 @@
 """Flow-matching policy head, language conditioning, world model, PCA, depth, full ONNX export."""
 
+import math
+
 import numpy as np
 import pytest
 import torch
@@ -234,3 +236,36 @@ def test_instruction_conditioning_needs_interaction(tmp_path):
     film = fmht.train(st, head="mlp", inputs=inputs, task="regression", epochs=60, lr=3e-3, progress=False)
     assert crossed.metrics["val_r2"] > 0.99 and plain.metrics["val_r2"] < 0.6
     assert film.metrics["val_r2"] > 0.9
+
+
+def test_spatial_softmax_keypoint_heads(tmp_path):
+    from fmht.heads.sgd import SpatialSoftmax
+
+    # a peaked token map -> keypoint at that location
+    ss = SpatialSoftmax(4, 1)
+    tok = torch.zeros(1, 16, 4)
+    tok[:, :, 1] = 1.0
+    tok[0, 3 * 4 + 0] = torch.tensor([5.0, 0.0, 0.0, 0.0])  # row 3, col 0 -> (x=-1, y=+1)
+    with torch.no_grad():
+        ss.proj.weight.copy_(torch.tensor([[1.0, 0.0, 0.0, 0.0]]))
+        ss.proj.bias.zero_()
+        ss.log_temp.fill_(math.log(0.05))
+        kp = ss(tok)
+    assert kp.shape == (1, 2) and kp[0, 0] < -0.9 and kp[0, 1] > 0.9
+
+    rng = np.random.default_rng(0)
+    imgs, ys = [], []
+    for _ in range(160):
+        im = np.zeros((64, 64, 3), np.uint8)
+        x, y = rng.integers(0, 48, 2)
+        im[y : y + 16, x : x + 16] = 255
+        imgs.append(Image.fromarray(im))
+        ys.append([x / 48, y / 48])
+    src = ArraySource(imgs, np.array(ys, np.float32), {"task": "regression"}, name="pos")
+    st = fmht.extract("toy-vit", src, tmp_path / "s", pool=["patch"], **KW)
+    for head in ("mlp", "flow"):
+        res = fmht.train(st, head=head, inputs=["patch"], head_kwargs={"keypoints": 8}, epochs=30, lr=3e-3,
+                         progress=False, out_dir=tmp_path / head)
+        assert np.isfinite(res.metrics["val_mae"])
+        assert Predictor.load(tmp_path / head, device="cpu").head.kp.k == 8
+    assert res.metrics["val_mae"] < 0.2
