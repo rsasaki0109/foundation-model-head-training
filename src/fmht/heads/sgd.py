@@ -1,0 +1,234 @@
+"""Gradient-trained heads over cached features.
+
+All heads receive a dict of feature tensors and standardise their inputs with statistics
+computed on the training split (stored as buffers, so a saved head is self-contained).
+
+* ``linear``     -- the classic linear probe
+* ``mlp``        -- small MLP; often +1-3 points over linear for little cost
+* ``attentive``  -- cross-attention pooling over patch tokens (V-JEPA / AIM style probe)
+* ``ep``         -- projection-free multi-query attentive probe, in the spirit of
+                    "Efficient Probing" (Psomas et al., ICLR 2026): far fewer params / FLOPs
+* ``dense``      -- per-patch linear/conv decoder for segmentation-style tasks
+* ``layerfuse``  -- learned softmax weighting of the same pooled field across layers
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import torch
+from torch import nn
+
+
+class Head(nn.Module):
+    """Base class. ``inputs`` maps field name -> per-sample shape."""
+
+    kind = "vector"  # vector heads read 1-D fields; patch heads read one (P, D) field
+
+    def __init__(
+        self,
+        inputs: dict[str, tuple[int, ...]],
+        out_dim: int,
+        stats: dict[str, tuple[torch.Tensor, torch.Tensor]] | None = None,
+    ):
+        super().__init__()
+        self.inputs = {k: tuple(v) for k, v in inputs.items()}
+        self.out_dim = out_dim
+        self._names = list(self.inputs)
+        for i, name in enumerate(self._names):
+            dim = self.inputs[name][-1]
+            mean, std = stats[name] if stats and name in stats else (torch.zeros(dim), torch.ones(dim))
+            self.register_buffer(f"mu{i}", mean.float().reshape(dim))
+            self.register_buffer(f"sd{i}", std.float().reshape(dim).clamp(min=1e-6))
+
+    def normed(self, batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+        return {
+            n: (batch[n] - getattr(self, f"mu{i}")) / getattr(self, f"sd{i}")
+            for i, n in enumerate(self._names)
+        }
+
+    def vector_names(self) -> list[str]:
+        return [n for n in self._names if len(self.inputs[n]) == 1]
+
+    def patch_names(self) -> list[str]:
+        return [n for n in self._names if len(self.inputs[n]) == 2]
+
+    def concat_vectors(self, x: dict[str, torch.Tensor]) -> torch.Tensor | None:
+        names = self.vector_names()
+        return torch.cat([x[n].flatten(1) for n in names], -1) if names else None
+
+    @property
+    def vector_dim(self) -> int:
+        return sum(self.inputs[n][-1] for n in self.vector_names())
+
+
+class LinearHead(Head):
+    def __init__(self, inputs, out_dim, stats=None, dropout: float = 0.0, **_: Any):
+        super().__init__(inputs, out_dim, stats)
+        self.drop = nn.Dropout(dropout)
+        self.fc = nn.Linear(self.vector_dim, out_dim)
+        nn.init.zeros_(self.fc.weight)
+        nn.init.zeros_(self.fc.bias)
+
+    def forward(self, batch):
+        return self.fc(self.drop(self.concat_vectors(self.normed(batch))))
+
+
+class MLPHead(Head):
+    def __init__(
+        self, inputs, out_dim, stats=None, hidden: int = 512, depth: int = 2, dropout: float = 0.1, **_: Any
+    ):
+        super().__init__(inputs, out_dim, stats)
+        layers: list[nn.Module] = []
+        d = self.vector_dim
+        for _ in range(depth - 1):
+            layers += [nn.Linear(d, hidden), nn.GELU(), nn.LayerNorm(hidden), nn.Dropout(dropout)]
+            d = hidden
+        layers.append(nn.Linear(d, out_dim))
+        self.net = nn.Sequential(*layers)
+
+    def forward(self, batch):
+        return self.net(self.concat_vectors(self.normed(batch)))
+
+
+class _PatchHeadMixin:
+    def _patch_and_vec(self, batch) -> tuple[torch.Tensor, torch.Tensor | None]:
+        x = self.normed(batch)
+        pn = self.patch_names()
+        if len(pn) != 1:
+            raise ValueError(
+                f"{type(self).__name__} needs exactly one patch field (got {pn}); extract with pool=['patch', ...]"
+            )
+        return x[pn[0]], self.concat_vectors(x)
+
+
+class AttentiveProbe(_PatchHeadMixin, Head):
+    """Learnable query tokens cross-attend to patch tokens, followed by an MLP block."""
+
+    kind = "patch"
+
+    def __init__(
+        self,
+        inputs,
+        out_dim,
+        stats=None,
+        num_heads: int = 8,
+        num_queries: int = 1,
+        mlp_ratio: float = 2.0,
+        dropout: float = 0.0,
+        **_: Any,
+    ):
+        super().__init__(inputs, out_dim, stats)
+        d = self.inputs[self.patch_names()[0]][-1]
+        num_heads = math.gcd(num_heads, d)
+        self.query = nn.Parameter(torch.randn(1, num_queries, d) * 0.02)
+        self.norm_kv = nn.LayerNorm(d)
+        self.attn = nn.MultiheadAttention(d, num_heads, batch_first=True, dropout=dropout)
+        self.norm2 = nn.LayerNorm(d)
+        self.mlp = nn.Sequential(
+            nn.Linear(d, int(d * mlp_ratio)), nn.GELU(), nn.Linear(int(d * mlp_ratio), d)
+        )
+        self.fc = nn.Linear(d * num_queries + self.vector_dim, out_dim)
+
+    def pool(self, tokens: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        kv = self.norm_kv(tokens)
+        q = self.query.expand(tokens.shape[0], -1, -1)
+        z, w = self.attn(q, kv, kv, need_weights=True)
+        z = z + q
+        z = z + self.mlp(self.norm2(z))
+        return z.flatten(1), w
+
+    def forward(self, batch):
+        tokens, vec = self._patch_and_vec(batch)
+        z, _ = self.pool(tokens)
+        return self.fc(z if vec is None else torch.cat([z, vec], -1))
+
+
+class EfficientProbe(_PatchHeadMixin, Head):
+    """Projection-free multi-query attentive pooling.
+
+    Channels are split into ``num_queries`` groups; query ``m`` scores every token using
+    only its group's channels and pools that group. No key/value/output projections, so
+    the probe adds ~D parameters plus the classifier, and runs at essentially the cost of
+    one matrix product -- ideal for CPU training on patch tokens.
+    """
+
+    kind = "patch"
+
+    def __init__(self, inputs, out_dim, stats=None, num_queries: int = 8, dropout: float = 0.0, **_: Any):
+        super().__init__(inputs, out_dim, stats)
+        d = self.inputs[self.patch_names()[0]][-1]
+        m = math.gcd(num_queries, d)
+        self.m, self.dg = m, d // m
+        self.query = nn.Parameter(torch.randn(m, self.dg) * 0.02)
+        self.norm = nn.LayerNorm(d)
+        self.drop = nn.Dropout(dropout)
+        self.fc = nn.Linear(d + self.vector_dim, out_dim)
+        nn.init.zeros_(self.fc.weight)
+        nn.init.zeros_(self.fc.bias)
+
+    def pool(self, tokens: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        b, p, d = tokens.shape
+        x = self.norm(tokens).view(b, p, self.m, self.dg)
+        logits = torch.einsum("bpmd,md->bmp", x, self.query) / math.sqrt(self.dg)
+        w = logits.softmax(-1)
+        z = torch.einsum("bmp,bpmd->bmd", w, x).reshape(b, d)
+        return z, w
+
+    def forward(self, batch):
+        tokens, vec = self._patch_and_vec(batch)
+        z, _ = self.pool(tokens)
+        z = self.drop(z)
+        return self.fc(z if vec is None else torch.cat([z, vec], -1))
+
+
+class DenseHead(_PatchHeadMixin, Head):
+    """Patch tokens -> (B, C, g, g) logits. ``conv=True`` adds a 3x3 conv refinement layer."""
+
+    kind = "patch"
+
+    def __init__(self, inputs, out_dim, stats=None, conv: bool = False, hidden: int = 256, **_: Any):
+        super().__init__(inputs, out_dim, stats)
+        d = self.inputs[self.patch_names()[0]][-1]
+        if conv:
+            self.net = nn.Sequential(
+                nn.Conv2d(d, hidden, 3, padding=1),
+                nn.GELU(),
+                nn.BatchNorm2d(hidden),
+                nn.Conv2d(hidden, out_dim, 1),
+            )
+        else:
+            self.net = nn.Sequential(nn.BatchNorm2d(d), nn.Conv2d(d, out_dim, 1))
+
+    def forward(self, batch):
+        tokens, _ = self._patch_and_vec(batch)
+        b, p, d = tokens.shape
+        g = int(round(p**0.5))
+        return self.net(tokens.transpose(1, 2).reshape(b, d, g, g))
+
+
+class LayerFusionHead(Head):
+    """Softmax-weighted sum of same-dim vector fields (e.g. cls@6, cls@9, cls) + linear/MLP."""
+
+    def __init__(self, inputs, out_dim, stats=None, hidden: int = 0, **_: Any):
+        super().__init__(inputs, out_dim, stats)
+        dims = {self.inputs[n][-1] for n in self.vector_names()}
+        if len(dims) != 1:
+            raise ValueError("layerfuse needs vector inputs of identical dimension")
+        d = dims.pop()
+        self.alpha = nn.Parameter(torch.zeros(len(self.vector_names())))
+        self.out = (
+            nn.Sequential(nn.Linear(d, hidden), nn.GELU(), nn.Linear(hidden, out_dim))
+            if hidden
+            else nn.Linear(d, out_dim)
+        )
+
+    def forward(self, batch):
+        x = self.normed(batch)
+        stack = torch.stack([x[n] for n in self.vector_names()], 0)
+        w = self.alpha.softmax(0).view(-1, 1, 1)
+        return self.out((w * stack).sum(0))
+
+    def layer_weights(self) -> dict[str, float]:
+        return dict(zip(self.vector_names(), self.alpha.softmax(0).tolist()))

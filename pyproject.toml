@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "foundation-model-head-training"
+version = "0.1.0"
+description = "Freeze a foundation model, cache its features once, and train task heads in minutes on a CPU."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [{ name = "foundation-model-head-training contributors" }]
+keywords = ["foundation-models", "linear-probe", "dinov2", "dinov3", "jepa", "siglip", "feature-extraction", "cpu", "robotics"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: Apache Software License",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+  "torch>=2.1",
+  "numpy>=1.24",
+  "pillow>=9.0",
+  "pyyaml>=6.0",
+  "typer>=0.9",
+  "rich>=13.0",
+  "safetensors>=0.4",
+]
+
+[project.optional-dependencies]
+hf = ["transformers>=4.56", "huggingface_hub>=0.24"]
+timm = ["timm>=1.0"]
+openclip = ["open_clip_torch>=2.24"]
+datasets = ["datasets>=2.18", "torchvision>=0.16"]
+onnx = ["onnx>=1.15"]
+all = ["foundation-model-head-training[hf,timm,openclip,datasets,onnx]"]
+dev = ["pytest>=7", "ruff>=0.5", "foundation-model-head-training[hf,timm]"]
+
+[project.scripts]
+fmht = "fmht.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/rsasaki0109/foundation-model-head-training"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fmht"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501", "B008", "B905"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

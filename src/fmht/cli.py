@@ -1,0 +1,503 @@
+"""Command line interface: ``fmht --help``."""
+
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="Freeze a foundation model, cache features once, train heads on a CPU.",
+)
+store_app = typer.Typer(no_args_is_help=True, help="Inspect, share and clean feature stores.")
+app.add_typer(store_app, name="store")
+console = Console()
+
+
+def _csv(s: str | None, cast: Any = str) -> list[Any] | None:
+    if s is None or s == "":
+        return None
+    return [cast(x.strip()) for x in s.split(",") if x.strip()]
+
+
+def _num(v: str) -> Any:
+    for cast in (int, float):
+        try:
+            return cast(v)
+        except ValueError:
+            pass
+    if v.lower() in ("true", "false"):
+        return v.lower() == "true"
+    return v
+
+
+def _kv(s: str | None) -> dict[str, Any]:
+    """'a=1,b=x' -> {'a': 1, 'b': 'x'}"""
+    out: dict[str, Any] = {}
+    for part in (s or "").split(","):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            out[k.strip()] = _num(v.strip())
+    return out
+
+
+def _sweep(s: str | None) -> dict[str, list[Any]]:
+    """'lr=1e-3,3e-3 weight_decay=0,1e-4' -> {'lr': [...], 'weight_decay': [...]}"""
+    out: dict[str, list[Any]] = {}
+    for part in (s or "").split():
+        k, v = part.split("=", 1)
+        out[k] = [_num(x) for x in v.split(",")]
+    return out
+
+
+@app.callback()
+def main(verbose: bool = typer.Option(False, "--verbose", "-v")) -> None:
+    logging.basicConfig(level=logging.INFO if verbose else logging.WARNING, format="%(message)s")
+    try:
+        from transformers.utils import logging as hf_logging
+
+        hf_logging.set_verbosity_error()
+        hf_logging.disable_progress_bar()
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------- discovery
+
+
+@app.command()
+def models(family: str | None = typer.Option(None, help="dino | jepa | vlm | supervised | random")) -> None:
+    """List curated backbones (any hf:/timm:/openclip: id also works)."""
+    from .backbones import list_models
+
+    t = Table("alias", "family", "params (M)", "target", "note")
+    for e in list_models():
+        if family and e.family != family:
+            continue
+        t.add_row(e.alias, e.family, f"{e.params_m:g}", e.target, ("[gated] " if e.gated else "") + e.note)
+    console.print(t)
+
+
+@app.command()
+def heads() -> None:
+    """List available heads."""
+    from .heads import HEAD_INFO, is_solver
+
+    t = Table("head", "kind", "description")
+    for k, v in HEAD_INFO.items():
+        t.add_row(k, "solver" if is_solver(k) else "sgd", v)
+    console.print(t)
+
+
+@app.command()
+def doctor() -> None:
+    """Show hardware/software info and CPU tuning advice."""
+    from .utils import configure_threads, system_info
+
+    configure_threads(None)
+    info = system_info()
+    t = Table("key", "value")
+    for k, v in info.items():
+        t.add_row(k, str(v))
+    console.print(t)
+    tips = []
+    if not info.get("cuda"):
+        tips.append(
+            "CPU mode: start with `dinov2-s` (or `clip-b32` for speed) at 224px and the `logreg`/`ridge` heads."
+        )
+        if info.get("cpu_bf16"):
+            tips.append("CPU supports bf16: try `fmht extract ... --precision bf16` (often 1.5-2x faster).")
+        tips.append(
+            "Use `--image-size` to trade accuracy for speed (tokens scale quadratically with resolution)."
+        )
+        tips.append("Use `--storage int8` to quarter the feature cache size (negligible accuracy loss).")
+    for tip in tips:
+        console.print(f"[green]tip[/] {tip}")
+
+
+# ---------------------------------------------------------------------- core workflow
+
+
+@app.command()
+def extract(
+    backbone: str = typer.Argument(..., help="alias (see `fmht models`) or hf:/timm:/openclip:/py: id"),
+    data: str = typer.Argument(..., help="folder:/csv:/episodes:/tv:/hf:/seg:/synthetic: spec or a path"),
+    split: str = typer.Option("train", help="comma separated splits, e.g. train,val,test"),
+    out: Path | None = typer.Option(
+        None, help="output dir (default: content-addressed cache); one subdir per split"
+    ),
+    pool: str = typer.Option("cls,mean", help="cls,mean,pooled,patch,max"),
+    layers: str = typer.Option("-1", help="comma separated layer indices, e.g. -4,-1"),
+    patch_grid: int | None = typer.Option(None, help="pool patch tokens to GxG (memory knob)"),
+    views: int = typer.Option(1, help="1 clean + (views-1) augmented views cached per image"),
+    augment: str = typer.Option("standard", help="light | standard | strong (for views > 1)"),
+    storage: str = typer.Option("float16", help="float32 | float16 | bfloat16 | int8"),
+    batch_size: int = typer.Option(32),
+    workers: int = typer.Option(2, help="image decoding workers"),
+    device: str = typer.Option("auto"),
+    precision: str = typer.Option("auto", help="auto | fp32 | bf16 | fp16"),
+    image_size: int | None = typer.Option(None, help="override input resolution"),
+    quantize: str | None = typer.Option(None, help="int8: dynamic int8 backbone (CPU, experimental)"),
+    threads: int | None = typer.Option(None),
+    limit: int | None = typer.Option(None, help="random subset of N samples per split"),
+    chunk: int | None = typer.Option(None, help="episodes: action chunk length"),
+    overwrite: bool = typer.Option(False),
+) -> None:
+    """Run the frozen backbone once and cache features (resumable)."""
+    from .backbones import load_backbone
+    from .data import SubsetSource, open_source
+    from .extract import ExtractConfig
+    from .extract import extract as do_extract
+
+    cfg = ExtractConfig(
+        pool=_csv(pool) or ["cls", "mean"],
+        layers=_csv(layers, int) or [-1],
+        patch_grid=patch_grid,
+        views=views,
+        augment=augment,
+        storage=storage,
+        batch_size=batch_size,
+        num_workers=workers,
+        device=device,
+        precision=precision,
+        image_size=image_size,
+        quantize=quantize,
+        num_threads=threads,
+    )
+    bb = load_backbone(backbone, image_size=image_size)
+    kw = {"chunk": chunk} if chunk else {}
+    for sp in _csv(split) or ["train"]:
+        src = open_source(data, split=sp, **kw)
+        if limit:
+            src = SubsetSource(src, n=limit)
+        dest = (out / sp) if out else None
+        st = do_extract(bb, src, dest, split=sp, config=cfg, overwrite=overwrite)
+        s = st.summary()
+        console.print(
+            f"[bold green]{sp}[/] -> {st.path}  ({s['n']} samples, {s['size_mb']} MB, {st.meta['stats'].get('images_per_sec')} img/s)"
+        )
+
+
+@app.command("train")
+def train_cmd(
+    train: str = typer.Option(
+        ..., "--train", help="feature store path (comma separated = multi-backbone fusion)"
+    ),
+    val: str | None = typer.Option(None, help="validation store(s); default: hold out --val-fraction"),
+    test: str | None = typer.Option(None, help="test store(s) evaluated after training"),
+    head: str = typer.Option("linear", help="see `fmht heads`"),
+    task: str | None = typer.Option(
+        None, help="classification | multilabel | regression | policy | segmentation"
+    ),
+    inputs: str | None = typer.Option(None, help="feature fields, e.g. cls,mean or patch (default: auto)"),
+    epochs: int = typer.Option(30),
+    batch_size: int = typer.Option(256),
+    lr: float = typer.Option(1e-3),
+    weight_decay: float = typer.Option(1e-4),
+    sweep: str | None = typer.Option(None, help="'lr=1e-3,3e-3 weight_decay=0,1e-4' (trained in parallel)"),
+    head_args: str | None = typer.Option(None, help="'hidden=1024,dropout=0.2'"),
+    feature_aug: str | None = typer.Option(
+        None, help="'noise=0.1,dropout=0.1,mixup=0.2,token_drop=0.25,hflip=0.5'"
+    ),
+    label_smoothing: float = typer.Option(0.0),
+    history: int = typer.Option(0, help="policy: stack previous k frames"),
+    patience: int = typer.Option(0),
+    no_views: bool = typer.Option(False, help="ignore cached augmented views"),
+    text_init: str | None = typer.Option(
+        None, help="zero-shot init prompts, e.g. 'a photo of a {}.' (VLM, --inputs pooled)"
+    ),
+    out: Path | None = typer.Option(None, help="run directory (saves head + metrics)"),
+    threads: int | None = typer.Option(None),
+    seed: int = typer.Option(0),
+) -> None:
+    """Train a head on cached features."""
+    from .train import TrainConfig
+    from .train import train as do_train
+
+    cfg = TrainConfig(
+        head=head,
+        task=task,
+        inputs=_csv(inputs),
+        epochs=epochs,
+        batch_size=batch_size,
+        lr=lr,
+        weight_decay=weight_decay,
+        sweep=_sweep(sweep),
+        head_kwargs=_kv(head_args),
+        feature_aug=_kv(feature_aug),
+        label_smoothing=label_smoothing,
+        history=history,
+        patience=patience,
+        use_views=not no_views,
+        text_init=[text_init] if text_init else None,
+        out_dir=str(out) if out else None,
+        num_threads=threads,
+        seed=seed,
+    )
+    res = do_train(_csv(train), _csv(val), cfg, test_stores=_csv(test))
+    t = Table("metric", "value")
+    for k, v in res.metrics.items():
+        t.add_row(k, f"{v:.4f}")
+    for k in ("fit_s", "total_s", "peak_rss_mb", "head_params", "train_samples"):
+        t.add_row(k, str(res.timings[k]))
+    console.print(t)
+    if len(res.sweep) > 1:
+        st = Table(*res.sweep[0].keys(), title="sweep")
+        for r in res.sweep:
+            st.add_row(*[f"{v:.4g}" if isinstance(v, float) else str(v) for v in r.values()])
+        console.print(st)
+    if res.run_dir:
+        console.print(f"saved -> {res.run_dir}")
+
+
+@app.command("eval")
+def eval_cmd(
+    run: Path = typer.Argument(...),
+    store: str = typer.Argument(..., help="feature store(s), comma separated for fused runs"),
+) -> None:
+    """Evaluate a trained head on a feature store."""
+    from .train import FeatureData, evaluate_head, load_head
+    from .train.trainer import NON_INPUT_EXTRAS, _as_stores
+
+    head, task, cfg = load_head(run)
+    stores = _as_stores(_csv(store))
+    base = stores[0]
+    feat = [n for n in cfg["inputs"] if n not in base.extras and "~h" not in n]
+    extras = [n for n in cfg["inputs"] if n in base.extras] + [
+        e for e in NON_INPUT_EXTRAS if e in base.extras
+    ]
+    data = FeatureData(stores, feat, None, "auto", extras, cfg.get("history", 0))
+    console.print_json(json.dumps(evaluate_head(head, task, data)))
+
+
+@app.command()
+def predict(
+    run: Path = typer.Argument(...),
+    images: list[Path] = typer.Argument(...),
+    device: str = typer.Option("auto"),
+    top: int = typer.Option(3),
+) -> None:
+    """Run backbone + head on image files."""
+    from .predict import Predictor
+
+    p = Predictor.load(run, device=device)
+    out = p.predict([str(i) for i in images])
+    for i, path in enumerate(images):
+        if "probs" in out and "label" in out:
+            probs = out["probs"][i]
+            k = min(top, len(probs))
+            vals, idx = probs.topk(k)
+            classes = p.task.cfg["classes"]
+            console.print(
+                f"{path}: " + ", ".join(f"{classes[j]} {v:.3f}" for v, j in zip(vals.tolist(), idx.tolist()))
+            )
+        else:
+            first = next(iter(out.values()))
+            console.print(f"{path}: {first[i].tolist() if hasattr(first[i], 'tolist') else first[i]}")
+
+
+@app.command()
+def export(run: Path = typer.Argument(...), out: Path = typer.Argument(Path("head.onnx"))) -> None:
+    """Export a trained head to ONNX."""
+    from .predict import Predictor
+
+    p = Predictor.load(run, device="cpu")
+    console.print(f"exported -> {p.export_onnx(out)}")
+
+
+@app.command()
+def latency(
+    run: Path = typer.Argument(...),
+    device: str = typer.Option("cpu"),
+    threads: int | None = typer.Option(None),
+) -> None:
+    """Measure end-to-end single-image latency (backbone + head)."""
+    from .predict import Predictor
+    from .utils import configure_threads
+
+    configure_threads(threads)
+    console.print_json(json.dumps(Predictor.load(run, device=device).latency()))
+
+
+# ---------------------------------------------------------------------- benchmarks / recipes
+
+
+@app.command()
+def bench(
+    backbones: str = typer.Option("toy-vit,dinov2-s", help="comma separated"),
+    data: str = typer.Option("synthetic:shapes"),
+    heads: str = typer.Option("ncm,knn,ridge,logreg,linear,mlp"),
+    train_split: str = typer.Option("train"),
+    test_split: str = typer.Option("test"),
+    limit_train: int | None = typer.Option(None),
+    limit_test: int | None = typer.Option(None),
+    pool: str = typer.Option("cls,mean"),
+    storage: str = typer.Option("float16"),
+    image_size: int | None = typer.Option(None),
+    batch_size: int = typer.Option(32),
+    precision: str = typer.Option("auto"),
+    price_per_hour: float = typer.Option(0.0, help="instance price, for $ columns"),
+    out: Path = typer.Option(Path("runs/bench")),
+) -> None:
+    """Benchmark (backbones x heads): accuracy, time, memory, cost."""
+    from .bench import benchmark, to_markdown
+    from .extract import ExtractConfig
+
+    cfg = ExtractConfig(
+        pool=_csv(pool) or ["cls", "mean"],
+        storage=storage,
+        image_size=image_size,
+        batch_size=batch_size,
+        precision=precision,
+    )
+    rep = benchmark(
+        _csv(backbones) or [],
+        data,
+        _csv(heads) or [],
+        train_split=train_split,
+        test_split=test_split,
+        limit_train=limit_train,
+        limit_test=limit_test,
+        extract_cfg=cfg,
+        out_dir=out,
+        price_per_hour=price_per_hour,
+    )
+    console.print(to_markdown(rep["rows"], rep["system"]))
+    console.print(f"saved -> {out}/results.json, results.md")
+
+
+@app.command()
+def estimate(
+    backbone: str = typer.Argument(...),
+    images: int = typer.Option(100_000, help="dataset size"),
+    views: int = typer.Option(1),
+    image_size: int | None = typer.Option(None),
+    batch_size: int = typer.Option(32),
+    precision: str = typer.Option("fp32"),
+    device: str = typer.Option("cpu"),
+    threads: int | None = typer.Option(None),
+    price_per_hour: float = typer.Option(0.0),
+) -> None:
+    """Measure throughput and estimate how long extraction of N images takes."""
+    from .bench import estimate as do_estimate
+
+    console.print_json(
+        json.dumps(
+            do_estimate(
+                backbone, images, views, batch_size, image_size, precision, device, threads, price_per_hour
+            )
+        )
+    )
+
+
+@app.command()
+def run(recipe: Path = typer.Argument(..., help="YAML recipe")) -> None:
+    """Run a YAML recipe (extract + several heads + report)."""
+    from .bench import to_markdown
+    from .recipe import run_recipe
+
+    rep = run_recipe(recipe)
+    console.print(to_markdown(rep["rows"], rep["system"]))
+
+
+@app.command("demo-data")
+def demo_data(
+    kind: str = typer.Argument("reach", help="reach"),
+    out: Path = typer.Argument(Path("data/reach")),
+    episodes: int = typer.Option(40),
+    steps: int = typer.Option(30),
+) -> None:
+    """Generate an offline toy dataset (reach: visuomotor episodes for policy heads)."""
+    from .data import make_reach_episodes
+
+    if kind != "reach":
+        raise typer.BadParameter("only 'reach' is available (classification demo: synthetic:shapes)")
+    console.print(f"wrote -> {make_reach_episodes(out, episodes, steps)}")
+
+
+# ---------------------------------------------------------------------- store management
+
+
+@store_app.command("ls")
+def store_ls(root: Path | None = typer.Argument(None, help="default: the fmht cache")) -> None:
+    """List feature stores under a directory."""
+    from .store import FeatureStore
+    from .utils import cache_root
+
+    root = root or cache_root() / "features"
+    t = Table("path", "backbone", "n", "views", "fields", "MB", "complete")
+    for meta in sorted(root.rglob("meta.json")):
+        s = FeatureStore.open(meta.parent).summary()
+        t.add_row(
+            str(meta.parent),
+            str(s["backbone"]),
+            str(s["n"]),
+            str(s["views"]),
+            ", ".join(s["fields"]),
+            str(s["size_mb"]),
+            str(s["complete"]),
+        )
+    console.print(t)
+
+
+@store_app.command("info")
+def store_info(path: Path) -> None:
+    """Show a feature store's metadata."""
+    from .store import FeatureStore
+
+    st = FeatureStore.open(path)
+    console.print_json(
+        json.dumps(
+            {
+                **st.summary(),
+                "backbone_spec": st.backbone,
+                "extract": st.meta.get("extract"),
+                "stats": st.meta.get("stats"),
+            },
+            default=str,
+        )
+    )
+
+
+@store_app.command("push")
+def store_push(path: Path, repo_id: str, public: bool = typer.Option(False)) -> None:
+    """Upload a feature store to the Hugging Face Hub (dataset repo)."""
+    from .store import push_store
+
+    console.print(push_store(path, repo_id, private=not public))
+
+
+@store_app.command("pull")
+def store_pull(repo_id: str, out: Path | None = typer.Option(None)) -> None:
+    """Download a feature store from the Hugging Face Hub."""
+    from .store import pull_store
+
+    console.print(f"downloaded -> {pull_store(repo_id, out)}")
+
+
+@store_app.command("gc")
+def store_gc(root: Path | None = typer.Argument(None), yes: bool = typer.Option(False, "--yes")) -> None:
+    """Delete incomplete (abandoned) stores."""
+    import shutil
+
+    from .store import FeatureStore
+    from .utils import cache_root
+
+    root = root or cache_root() / "features"
+    for meta in root.rglob("meta.json"):
+        st = FeatureStore.open(meta.parent)
+        if not st.complete:
+            console.print(f"incomplete: {st.path}")
+            if yes:
+                shutil.rmtree(st.path)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    app()
