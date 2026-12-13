@@ -48,10 +48,14 @@ packages = ["src/fmht"]
 [tool.ruff]
 line-length = 110
 target-version = "py310"
+src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501", "B008", "B905"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["fmht"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
