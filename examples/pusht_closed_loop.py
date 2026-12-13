@@ -18,8 +18,8 @@ import argparse
 import json
 import time
 
-import gymnasium as gym
 import gym_pusht  # noqa: F401  (registers the environment)
+import gymnasium as gym
 import numpy as np
 
 import fmht
