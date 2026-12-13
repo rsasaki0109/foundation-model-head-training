@@ -97,7 +97,8 @@ def main() -> None:
 
                     m = finetune(f"{args.runs}/{LORA[base]}", args.tokens_store, run_dir, epochs=args.lora_epochs)
                     fit_s = m["timings"]["fit_s"]
-                offline = json.load(open(f"{run_dir}/metrics.json"))["after"]
+                mpath = f"{run_dir}/metrics.json"  # per-epoch checkpoints (save_epochs) have none
+                offline = json.load(open(mpath))["after"] if os.path.exists(mpath) else {}
             else:
                 if not os.path.exists(f"{run_dir}/head.safetensors"):
                     if base in SPATIAL and spatial is None:
