@@ -212,3 +212,25 @@ def test_cli_compress_world_export(tmp_path, shapes_stores):
                             "--goals", "2"])
     assert r.exit_code == 0, r.output
     assert "task" in np.load(sorted((tmp_path / "lang").glob("*.npz"))[0]).files
+
+
+def test_instruction_conditioning_needs_interaction(tmp_path):
+    # y = x[instruction]: no additive model of [x, onehot] can solve it
+    rng = np.random.default_rng(0)
+    n = 600
+    x = rng.normal(size=(n, 2)).astype(np.float32)
+    ti = rng.integers(0, 2, n)
+    y = x[np.arange(n), ti][:, None].astype(np.float32)
+    st = FeatureStore.create(
+        tmp_path / "s", n=n, views=1, fields={"cls": ((2,), "float32")},
+        meta={"backbone": {"name": "synthetic"}, "dataset": {"meta": {"task": "regression", "tasks": ["first", "second"]}}},
+        targets=((1,), "float32"), extras={"task_index": ((), "int64")},
+    )
+    st.write(0, 0, {"cls": torch.tensor(x)}, y, {"task_index": ti})
+    st.flush(n, complete=True)
+    inputs = ["cls", "task_onehot"]
+    crossed = fmht.train(st, head="ridge", inputs=inputs, task="regression", progress=False)
+    plain = fmht.train(st, head="ridge", inputs=inputs, task="regression", head_kwargs={"interact": False}, progress=False)
+    film = fmht.train(st, head="mlp", inputs=inputs, task="regression", epochs=60, lr=3e-3, progress=False)
+    assert crossed.metrics["val_r2"] > 0.99 and plain.metrics["val_r2"] < 0.6
+    assert film.metrics["val_r2"] > 0.9

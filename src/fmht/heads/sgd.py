@@ -67,33 +67,95 @@ class Head(nn.Module):
         return sum(math.prod(self.inputs[n]) for n in self.vector_names())
 
 
+COND_INPUTS = ("task_onehot",)  # conditioning inputs (language instruction)
+
+
 class LinearHead(Head):
-    def __init__(self, inputs, out_dim, stats=None, dropout: float = 0.0, **_: Any):
+    """Linear readout (also the module produced by ridge / logreg / ncm).
+
+    With a conditioning input (``task_onehot``) and ``interact=True`` (the default) the
+    features are crossed with the instruction, ``[x, x (x) c, c]``, i.e. one shared plus one
+    instruction-specific linear readout. "Move to the *red* goal" is linear in the goal
+    positions but selected by the instruction, which a plain concatenation cannot express.
+    """
+
+    def __init__(self, inputs, out_dim, stats=None, dropout: float = 0.0, interact: bool = True, **_: Any):
         super().__init__(inputs, out_dim, stats)
+        self.cond_names = [n for n in self.vector_names() if n in COND_INPUTS] if interact else []
         self.drop = nn.Dropout(dropout)
         self.fc = nn.Linear(self.vector_dim, out_dim)
         nn.init.zeros_(self.fc.weight)
         nn.init.zeros_(self.fc.bias)
+
+    def concat_vectors(self, x):
+        if not self.cond_names:
+            return super().concat_vectors(x)
+        base = torch.cat([x[n].flatten(1) for n in self.vector_names() if n not in self.cond_names], -1)
+        c = torch.cat([x[n].flatten(1) for n in self.cond_names], -1)
+        return torch.cat([base, (base[:, :, None] * c[:, None, :]).flatten(1), c], -1)
+
+    @property
+    def vector_dim(self) -> int:
+        cond = getattr(self, "cond_names", [])
+        if not cond:
+            return super().vector_dim
+        cd = sum(math.prod(self.inputs[n]) for n in cond)
+        bd = super().vector_dim - cd
+        return bd + bd * cd + cd
 
     def forward(self, batch):
         return self.fc(self.drop(self.concat_vectors(self.normed(batch))))
 
 
 class MLPHead(Head):
+    """MLP over the concatenated vector inputs.
+
+    With a conditioning input (``task_onehot``) and ``film=True`` (the default), the
+    instruction modulates every hidden layer by FiLM (h * (1 + gamma) + beta, as in
+    RT-1-style language-conditioned policies) instead of being one more concatenated
+    feature: "which goal" multiplies "where things are", which plain concatenation must
+    learn the hard way.
+    """
+
     def __init__(
-        self, inputs, out_dim, stats=None, hidden: int = 512, depth: int = 2, dropout: float = 0.1, **_: Any
+        self,
+        inputs,
+        out_dim,
+        stats=None,
+        hidden: int = 512,
+        depth: int = 2,
+        dropout: float = 0.1,
+        film: bool = True,
+        **_: Any,
     ):
         super().__init__(inputs, out_dim, stats)
-        layers: list[nn.Module] = []
-        d = self.vector_dim
+        self.cond_names = [n for n in self._names if n in COND_INPUTS] if film else []
+        d = self.vector_dim - sum(math.prod(self.inputs[n]) for n in self.cond_names)
+        cdim = sum(math.prod(self.inputs[n]) for n in self.cond_names)
+        self.hidden_layers = nn.ModuleList()
+        self.film = nn.ModuleList()
         for _ in range(depth - 1):
-            layers += [nn.Linear(d, hidden), nn.GELU(), nn.LayerNorm(hidden), nn.Dropout(dropout)]
+            self.hidden_layers.append(nn.Sequential(nn.Linear(d, hidden), nn.GELU(), nn.LayerNorm(hidden)))
+            if self.cond_names:
+                f = nn.Linear(cdim, 2 * hidden)
+                nn.init.zeros_(f.weight)
+                nn.init.zeros_(f.bias)
+                self.film.append(f)
             d = hidden
-        layers.append(nn.Linear(d, out_dim))
-        self.net = nn.Sequential(*layers)
+        self.drop = nn.Dropout(dropout)
+        self.out = nn.Linear(d, out_dim)
 
     def forward(self, batch):
-        return self.net(self.concat_vectors(self.normed(batch)))
+        x = self.normed(batch)
+        h = torch.cat([x[n].flatten(1) for n in self.vector_names() if n not in self.cond_names], -1)
+        c = torch.cat([batch[n].flatten(1) for n in self.cond_names], -1) if self.cond_names else None
+        for i, layer in enumerate(self.hidden_layers):
+            h = layer(h)
+            if c is not None:
+                gamma, beta = self.film[i](c).chunk(2, -1)
+                h = h * (1 + gamma) + beta
+            h = self.drop(h)
+        return self.out(h)
 
 
 class _PatchHeadMixin:

@@ -1,9 +1,10 @@
 """Language-conditioned behaviour cloning on frozen features, with a closed-loop test.
 
 Two goals (red and green) are always visible; each episode's instruction says which one to
-reach. From pixels alone the task is ambiguous, so a policy without the instruction can only
-head somewhere in between. With ``task_onehot`` (added automatically when the data has
-several instructions) the same frozen features solve both.
+reach. From pixels alone the task is ambiguous: a policy without the instruction picks a goal
+at random or stops in between. With ``task_onehot`` (added automatically when the data has
+several instructions) linear heads cross the features with the instruction (one shared plus
+one per-instruction readout) and MLP heads use FiLM, so the same frozen features solve both.
 
     python examples/language_reach_policy.py dinov2-s
 """
@@ -23,12 +24,12 @@ store = fmht.extract(backbone, EpisodeSource(root, chunk=8), pool=["cls", "mean"
 print("instructions:", store.meta["dataset"]["meta"]["tasks"])
 
 variants = {
-    "with instruction": {"inputs": ["patch", "state", "task_onehot"]},
-    "without instruction": {"inputs": ["patch", "state"]},
+    "with instruction": ("lang", {"inputs": ["cls", "mean", "state", "task_onehot"]}),
+    "without instruction": ("blind", {"inputs": ["cls", "mean", "state"]}),
 }
 runs = {}
-for name, kw in variants.items():
-    r = fmht.train(store, head="ridge", progress=False, out_dir=f"runs/lang-{backbone}-{name[:4]}", **kw)
+for name, (tag, kw) in variants.items():
+    r = fmht.train(store, head="ridge", progress=False, out_dir=f"runs/reach-{tag}-{backbone}", **kw)
     runs[name] = r.run_dir
     print(f"{name:20s} held-out action MAE={r.metrics['val_action_mae']:.4f}  fit={r.timings['fit_s']:.1f}s")
 
@@ -54,7 +55,7 @@ for _ in range(12):
 
 for name, run_dir in runs.items():
     runner = PolicyRunner(fmht.Predictor.load(run_dir), execute=4)
-    final, success = [], 0
+    final, success, wrong = [], 0, 0
     for goals, start, which in trials:
         runner.reset()
         pos = start.copy()
@@ -65,4 +66,6 @@ for name, run_dir in runs.items():
         dist = np.linalg.norm(goals[which] - pos)
         final.append(dist)
         success += dist < 0.08
-    print(f"{name:20s} closed loop: final distance {np.mean(final):.3f}, success {success}/{len(trials)}")
+        wrong += np.linalg.norm(goals["green" if which == "red" else "red"] - pos) < 0.08
+    print(f"{name:20s} closed loop: final distance {np.mean(final):.3f}, "
+          f"reached the instructed goal {success}/{len(trials)}, the other goal {wrong}/{len(trials)}")

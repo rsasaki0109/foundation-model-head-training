@@ -57,7 +57,7 @@ class WorldModel:
     a_mean: torch.Tensor
     a_std: torch.Tensor
     kind: str = "ridge"
-    weight: torch.Tensor | None = None  # ridge: (Dz + Da + 1, Dz)
+    weight: torch.Tensor | None = None  # ridge: (Dz + Da [+ Dz*Da] + 1, Dz)
     net: nn.Module | None = None
     meta: dict[str, Any] = field(default_factory=dict)
 
@@ -67,10 +67,15 @@ class WorldModel:
         an = (a.flatten(1) - self.a_mean) / self.a_std
         return zn, an
 
+    def _design(self, zn: torch.Tensor, an: torch.Tensor) -> torch.Tensor:
+        parts = [zn, an]
+        if self.kind == "bilinear":  # the effect of an action depends on the state: z (x) a
+            parts.append((zn[:, :, None] * an[:, None, :]).flatten(1))
+        return torch.cat([*parts, torch.ones(len(zn), 1, dtype=zn.dtype)], -1)
+
     def _delta(self, zn: torch.Tensor, an: torch.Tensor) -> torch.Tensor:
-        if self.kind == "ridge":
-            x = torch.cat([zn, an, torch.ones(len(zn), 1)], -1)
-            return x @ self.weight
+        if self.kind in ("ridge", "bilinear"):
+            return self._design(zn, an) @ self.weight
         assert self.net is not None
         return self.net(torch.cat([zn, an], -1))
 
@@ -201,6 +206,10 @@ def fit_world_model(
 ) -> tuple[WorldModel, dict[str, float]]:
     """Fit ``z_{t+horizon} - z_t = f(z_t, a_t..a_{t+horizon-1})`` on an episode feature store.
 
+    ``kind``: ``ridge`` (linear in [z, a]), ``bilinear`` (adds z (x) a: the effect of an action
+    depends on the state, e.g. *where* the gripper is; closed form, usually the best choice)
+    or ``mlp``.
+
     Validation is split by episode. Reported metrics compare with the copy baseline
     (``mse_vs_copy`` < 1 means the model knows more than "nothing changes").
     """
@@ -235,14 +244,20 @@ def fit_world_model(
     zvn, avn = wm._inputs(zv0, av0)
     dvn = (zv1 - zv0) / z_std
 
-    if kind == "ridge":
-        x = torch.cat([zn, an, torch.ones(len(zn), 1)], -1).double()
-        xv = torch.cat([zvn, avn, torch.ones(len(zvn), 1)], -1).double()
-        evals, evecs = torch.linalg.eigh(x.T @ x)
-        xty = evecs.T @ (x.T @ dn.double())
+    if kind in ("ridge", "bilinear"):
+        x = wm._design(zn, an).double()
+        xv = wm._design(zvn, avn).double()
+        dual = x.shape[1] > len(x)  # more features than transitions: kernel form
+        if dual:
+            evals, evecs = torch.linalg.eigh(x @ x.T)
+            proj = evecs.T @ dn.double()
+        else:
+            evals, evecs = torch.linalg.eigh(x.T @ x)
+            proj = evecs.T @ (x.T @ dn.double())
         best = None
         for lam in lambdas:
-            w = evecs @ (xty / (evals + lam)[:, None])
+            inner = evecs @ (proj / (evals.clamp(min=0) + lam)[:, None])
+            w = x.T @ inner if dual else inner
             err = ((xv @ w - dvn.double()) ** 2).mean().item()
             if best is None or err < best[0]:
                 best = (err, lam, w)
@@ -276,7 +291,7 @@ def fit_world_model(
         wm.net = net
         wm.meta.update({"hidden": hidden, "depth": depth})
     else:
-        raise ValueError(f"unknown world model kind {kind!r} (ridge | mlp)")
+        raise ValueError(f"unknown world model kind {kind!r} (ridge | bilinear | mlp)")
 
     with torch.no_grad():
         m_tr = _metrics(wm._delta(zn, an), dn, zn)

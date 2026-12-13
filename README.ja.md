@@ -46,20 +46,23 @@
   - **並列ハイパーパラメータ探索**: バッチを 1 回取り出すだけで、全設定を同時に学習します
   - 特徴空間でのデータ拡張（LOFF-TA 風）を学習時に追加コストなしで適用します
 - **多様なヘッドとタスク**
-  - ヘッド: 線形、MLP、Attentive probe、Efficient probe (EP)、Dense、多層融合
-  - タスク: 分類、マルチラベル、回帰、セグメンテーション、**ロボット方策**
+  - ヘッド: 線形、MLP、Attentive probe、Efficient probe (EP)、Dense、多層融合、**フローマッチング方策ヘッド**
+  - タスク: 分類、マルチラベル、回帰、セグメンテーション、**深度推定**、**ロボット方策**
   - 複数バックボーンの特徴量融合（DINOv2 + SigLIP 2 など）
   - VLM のテキスト埋め込みによるゼロショット初期化
 - **ロボティクス / Physical AI**
   - **LeRobot データセット**（v3.0 / v2.x）を Hub から直接読み込めます。シンプルな `.npz` エピソード形式にも対応します
   - 行動チャンク、フレーム履歴、エピソード単位の検証分割を扱えます
   - 閉ループ制御用の `PolicyRunner` があります
+  - **言語条件付き方策**: 指示文（LeRobot の `task_index` や `.npz` の `task`）を `task_onehot` 入力として使います
+  - **特徴空間の世界モデル**（`fmht world`、DINO-WM 風）と CEM による計画（実験的機能）
   - `fmht latency` でレイテンシを測り、制御周期に間に合うバックボーンを選べます
 - **ベンチマーク**
   - 精度、学習時間、スループット、ストアサイズ、ピーク RAM、**金額コスト**を一覧で出力します
   - `fmht estimate` で、手元の CPU で N 枚の抽出に何時間かかるかを事前に見積もれます
 - **GPU があれば自動で使用**（CUDA / MPS、fp16 / bf16 autocast）
-- **CLI と Python API**、YAML レシピ、ヘッドの ONNX エクスポート
+- **パッチトークンの PCA 圧縮**（`fmht store compress`）。射影はヘッドと一緒に保存され、推論時に自動で適用されます
+- **CLI と Python API**、YAML レシピ、ONNX エクスポート（`fmht export --full` で画像から出力までを 1 つのグラフに）
 
 ## インストールと使い方
 
@@ -105,6 +108,41 @@ fmht train --train feats/pusht/train --head mlp --history 2 --out runs/pusht
 - `observation.state` は `state` 入力になります。
 - 検証データはエピソード単位で分割します。
 - マルチカメラのデータセットは、`--camera` ごとに抽出してから融合して学習します。
+
+### 言語条件付き方策
+
+データに複数の指示文があると、方策ヘッドに `task_onehot` 入力が自動で加わります。
+
+- 線形系ヘッド（`ridge` / `logreg` / `linear`）は、特徴量と指示文の積を使います。共通の読み出しに加えて、指示文ごとの読み出しを持つ形です。
+- `mlp` は FiLM で隠れ層を指示文に応じて変調します。
+
+「**赤い**ゴールへ行け」という目標は、ゴール位置については線形です。
+ただし、どのゴールを使うかは指示文で決まるため、単純な連結では表現できません。
+
+```bash
+fmht demo-data reach data/reach_lang --goals 2
+fmht extract dinov2-s episodes:data/reach_lang --chunk 8 --out feats/reach_lang
+fmht train --train feats/reach_lang/train --head ridge --out runs/reach_lang
+```
+
+[`examples/language_reach_policy.py`](examples/language_reach_policy.py) で閉ループ評価しました。
+条件は、デモ 160 本、2 つのゴールが常に見えている環境、凍結した DINOv2-S と `ridge` です。
+12 試行の結果、指示文がないと平均最終距離 0.278 で、指示されたゴールへの到達は 3 回、もう一方のゴールへの到達も 3 回でした。
+指示文を与えると、最終距離は **0.086**、指示されたゴールへの到達は **7 回**、もう一方のゴールへの到達は 0 回でした。
+
+### その他の機能
+
+```bash
+fmht train --train feats/pusht/train --head flow --out runs/pusht-flow   # 多峰的な行動をサンプリング
+fmht store compress feats/x/train feats/x_pca/train --field patch=64       # パッチトークンの PCA 圧縮
+fmht store compress feats/x/val   feats/x_pca/val   --like feats/x_pca/train
+fmht export runs/pets pets_full.onnx --full                                 # 画像から出力までを 1 つの ONNX に
+fmht world feats/reach --field mean --kind bilinear                         # 特徴空間の世界モデル（実験的）
+```
+
+DINOv2-S のパッチトークン（8×8 グリッド、ロボット画像 4,800 フレーム）を 64 次元に PCA 圧縮すると、分散の 98.4% が残りました。
+ストアは 233 MB から 45 MB に縮み、`ep` ヘッドの学習は 9 倍速くなりました（25.6 秒から 2.8 秒）。
+検証用の行動 MAE は 0.0140 から 0.0149 になりました。
 
 ## CPU で効率よく回すコツ
 

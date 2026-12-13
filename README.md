@@ -190,6 +190,70 @@ Episodes are `*.npz` files with `images (T,H,W,3)`, `actions (T,A)` and optional
 `state (T,S)`. Each frame's target is the next `chunk` actions. Validation holds out whole
 episodes.
 
+### Language-conditioned policies
+
+Episodes may carry an instruction (`task` string in the `.npz`, or LeRobot's `task_index`).
+With several instructions in the data, policy heads get a `task_onehot` input automatically:
+
+- Linear heads (`ridge`, `logreg`, `linear`) cross the features with the instruction: one
+  shared readout plus one readout per instruction.
+- `mlp` applies FiLM, so the instruction scales and shifts every hidden layer.
+
+Plain concatenation cannot express "go to the *red* goal". That target is linear in the goal
+positions, but which goal applies depends on the instruction.
+
+```bash
+fmht demo-data reach data/reach_lang --goals 2      # red + green goal, "reach the red dot"
+fmht extract dinov2-s episodes:data/reach_lang --chunk 8 --out feats/reach_lang
+fmht train --train feats/reach_lang/train --head ridge --out runs/reach_lang
+```
+
+```python
+runner.act(camera_image, state=joint_state, task="reach the red dot")
+```
+
+Measured with [`examples/language_reach_policy.py`](examples/language_reach_policy.py)
+(160 demos, two goals always visible, frozen DINOv2-S, `ridge`). Closed loop over 12
+trials:
+
+| policy | final distance | reached instructed goal | reached the other goal | fit |
+|---|---|---|---|---|
+| without instruction | 0.278 | 3 / 12 | 3 / 12 | 0.1 s |
+| with instruction | **0.086** | **7 / 12** | 0 / 12 | 0.7 s |
+
+### Multimodal actions: flow-matching head
+
+`--head flow` learns a conditional flow (rectified flow / flow matching, as in pi0 and
+Diffusion Policy) from noise to the normalised action chunk. When demonstrations disagree
+(pass left *or* right), regression heads average the modes, while the flow head samples one
+of them. `head.sample(batch, n)` draws several candidate chunks. Model selection uses the
+validation flow loss, not the error of a point estimate.
+
+```bash
+fmht train --train feats/pusht/train --head flow --epochs 100 --out runs/pusht-flow
+```
+
+### Feature-space world model (experimental)
+
+`fmht world` fits z<sub>t+k</sub> − z<sub>t</sub> = f(z<sub>t</sub>, a<sub>t..t+k−1</sub>) on an episode store,
+in the style of DINO-WM.
+
+- `--kind ridge` and `--kind bilinear` are closed form; `bilinear` adds z ⊗ a, because the
+  effect of an action depends on the state. `--kind mlp` is also available.
+- `WorldModel.plan(z_now, z_goal)` runs CEM in feature space.
+- Every fit reports two baselines: *copy* (nothing changes) and *mean action* (does the model
+  use the action at all?).
+
+```bash
+fmht world feats/reach_random --field patch --kind bilinear --out runs/wm
+```
+
+Honest status: on 6,000 random-action toy frames with PCA-compressed DINOv2-S patch tokens,
+the bilinear model cuts the copy baseline's error by 25%. Its use of the action is real but
+small: error rises 10% when the action is replaced by its mean. On expert demonstrations,
+the action is largely predictable from the frame, so expect no action effect there. World
+models need exploratory data, and more of it than the policy heads above.
+
 ## Benchmarks
 
 `fmht bench` writes `results.json` and `results.md`. Test accuracy (%) on CIFAR-10
@@ -248,8 +312,28 @@ fine-tuned on your labels. CIFAR-10 with SigLIP 2-B on CPU
 | `linear`, `mlp` | SGD, parallel sweeps, mixup / feature augmentation | best accuracy on vectors |
 | `attentive` | cross-attention over patch tokens | JEPA / MAE features, spatial tasks |
 | `ep` | projection-free multi-query attentive probe | attentive-probe gains at ~linear cost |
-| `dense` | per-patch decoder | segmentation |
+| `dense` | per-patch decoder | segmentation, depth (`--task depth`) |
 | `layerfuse` | learned weighting of several layers | mid-level features matter (robotics, fine-grained) |
+| `flow` | conditional flow matching over action chunks | multimodal demonstrations (policy / regression) |
+
+### Compress, deploy
+
+```bash
+# PCA of patch tokens: fit on train, reuse on val/test. The projection travels with the head.
+fmht store compress feats/seg/train feats/seg_pca/train --field patch=64
+fmht store compress feats/seg/val   feats/seg_pca/val   --like feats/seg_pca/train
+
+# one ONNX graph: preprocessed pixels -> backbone -> pooling -> [PCA] -> head
+fmht export runs/pets pets_full.onnx --full     # + pets_full.onnx.json (preprocessing, task)
+```
+
+- PCA of DINOv2-S patch tokens (8×8 grid, 4,800 robot frames) to 64 dims kept 98.4% of the
+  variance. The store shrank from 233 MB to 45 MB, and an `ep` policy head trained 9× faster
+  (25.6 s to 2.8 s); held-out action MAE went from 0.0140 to 0.0149.
+- The full ONNX export of a DINOv2-S classifier (88 MB) matched the PyTorch pipeline to
+  1.5e-7 in probability in ONNX Runtime. It runs without PyTorch on a robot or edge box.
+- Depth: `--task depth` with the `dense` head trains on `depth:` folders (`images/` +
+  `depth/*.npy` or 16-bit PNG with `depth_scale`). It reports AbsRel, RMSE and δ<1.25.
 
 ## How it compares
 

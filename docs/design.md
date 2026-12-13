@@ -180,10 +180,24 @@ segmentation (mIoU). A task is about 40 lines: `fit`, `loss`, `metrics`, `postpr
 
 ## 6. Roadmap
 
+Done:
+
 - `--shard i/n` extraction plus `fmht store merge` for multi-machine extraction
-- PCA / product-quantised compression of patch tokens
-- multi-camera fusion head; language-conditioned policies (LeRobot `task_index`); diffusion / flow-matching policy head
-- feature-space world model head (predict z<sub>t+1</sub> from z<sub>t</sub>, a<sub>t</sub>; DINO-WM style)
-- depth and keypoint tasks; video-clip sources for V-JEPA 2
-- torchao int8 / int4 backbone quantisation; ONNX / OpenVINO backbone export
+- PCA compression of patch tokens (`fmht store compress`); the projection is stored with the
+  head and applied at inference
+- language-conditioned policies (`task_onehot` from LeRobot `task_index` or per-episode
+  `task` strings); flow-matching policy head (`--head flow`)
+- feature-space world model (`fmht world`: z<sub>t+k</sub> from z<sub>t</sub> and actions, ridge or
+  MLP, with CEM planning; DINO-WM style)
+- depth task (dense regression) and `depth:` folder source
+- full ONNX export (`fmht export --full`: pixels to output in one graph)
+- in-browser demo (GitHub Pages): DINOv2-S via ONNX Runtime Web, heads in JavaScript, export
+  to an fmht run directory
+
+Next:
+
+- product quantisation of patch tokens; multi-camera fusion head with learned camera weights
+- text-embedding task conditioning (SigLIP text tower) so policies generalise to new phrasings
+- keypoint tasks; video-clip sources for V-JEPA 2
+- torchao int8 / int4 backbone quantisation; OpenVINO export
 - optional stage 2: LoRA fine-tuning initialised from the best cached-feature head
