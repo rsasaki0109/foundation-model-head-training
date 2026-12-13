@@ -73,8 +73,10 @@ def test_finetune_end_to_end(tmp_path):
     tok = fmht.extract("toy-vit", src, tmp_path / "tok", pool=["tokens"], layers=[last - 1], **KW)
     assert any(f.startswith("tokens") for f in tok.fields)
 
-    m = finetune(run, tok, tmp_path / "ft", epochs=3, lr=3e-3, head_lr=1e-3, batch_size=32, progress=False)
+    m = finetune(run, tok, tmp_path / "ft", epochs=3, lr=3e-3, head_lr=1e-3, batch_size=32, progress=False,
+                 save_epochs=True)
     assert m["after"]["val_acc"] >= m["before"]["val_acc"]
+    assert Predictor.load(tmp_path / "ft" / "epoch2").config["lora"]["best_epoch"] == 2
     assert m["timings"]["lora_params"] > 0
 
     # the fine-tuned run is a normal run: Predictor merges the adapters into the backbone and

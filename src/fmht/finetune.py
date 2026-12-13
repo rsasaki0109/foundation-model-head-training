@@ -166,10 +166,13 @@ def finetune(
     seed: int = 0,
     num_threads: int | None = None,
     progress: bool = True,
+    save_epochs: bool = False,
 ) -> dict[str, Any]:
     """LoRA-fine-tune the blocks above the cached layer together with the head of ``run_dir``.
 
     Returns the metrics before fine-tuning and of the best epoch; writes a run directory.
+    With ``save_epochs`` every evaluated epoch is also written as a complete run directory
+    ``<out_dir>/epoch<N>`` (offline validation loss does not always predict closed-loop control).
     """
     from safetensors.torch import save_file
 
@@ -269,6 +272,17 @@ def finetune(
     steps = max(1, n // batch_size) * epochs
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda k: 0.5 * (1 + math.cos(math.pi * min(1.0, k / steps))))
 
+    def _save(out: Path, head_state: dict, lora: dict, epoch: int) -> None:
+        out.mkdir(parents=True, exist_ok=True)
+        save_file({k: v.contiguous() for k, v in head_state.items()}, str(out / "head.safetensors"))
+        save_file({k: v.contiguous() for k, v in lora.items()}, str(out / LORA_FILE))
+        if (Path(run_dir) / "pca.safetensors").exists():
+            shutil.copy(Path(run_dir) / "pca.safetensors", out / "pca.safetensors")
+        new_cfg = dict(cfg)
+        new_cfg["lora"] = {"start": start, "rank": rank, "alpha": alpha, "from_run": str(run_dir),
+                           "best_epoch": epoch, "epochs": epochs, "lr": lr, "head_lr": head_lr}
+        write_json(out / "config.json", new_cfg)
+
     score0, m0 = evaluate()
     best = (score0, {k: v.detach().clone() for k, v in head.state_dict().items()}, lora_state(blocks), 0)
     history = [{"epoch": 0, "val_score": score0, **{f"val_{k}": v for k, v in m0.items()}}]
@@ -304,6 +318,10 @@ def finetune(
                     score, m = evaluate()
                     history.append({"epoch": epoch + 1, "train_loss": total / max(1, n // batch_size),
                                     "val_score": score, **{f"val_{k}": v for k, v in m.items()}})
+                    if progress:
+                        print(f"epoch {epoch + 1}: train {history[-1]['train_loss']:.4f}  val {score:.4f}", flush=True)
+                    if save_epochs:
+                        _save(Path(out_dir) / f"epoch{epoch + 1}", head.state_dict(), lora_state(blocks), epoch + 1)
                     if better(score, best[0]):
                         best = (score, {k: v.detach().clone() for k, v in head.state_dict().items()},
                                 lora_state(blocks), epoch + 1)
@@ -313,15 +331,7 @@ def finetune(
 
     head.load_state_dict(best[1])
     out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    save_file({k: v.contiguous() for k, v in head.state_dict().items()}, str(out / "head.safetensors"))
-    save_file({k: v.contiguous() for k, v in best[2].items()}, str(out / LORA_FILE))
-    if (Path(run_dir) / "pca.safetensors").exists():
-        shutil.copy(Path(run_dir) / "pca.safetensors", out / "pca.safetensors")
-    new_cfg = dict(cfg)
-    new_cfg["lora"] = {"start": start, "rank": rank, "alpha": alpha, "from_run": str(run_dir),
-                       "best_epoch": best[3], "epochs": epochs, "lr": lr, "head_lr": head_lr}
-    write_json(out / "config.json", new_cfg)
+    _save(out, head.state_dict(), best[2], best[3])
     final = next(h for h in history if h["epoch"] == best[3])
     metrics = {
         "before": {k: v for k, v in history[0].items() if k.startswith("val_")},
