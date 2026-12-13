@@ -7,7 +7,8 @@
   "success": "coverage > 0.95",
   "features": "frozen DINOv2-S, lerobot/pusht all 206 episodes (25,650 frames), pool cls,mean,patch(4x4)",
   "machine": "4 vCPU, no GPU",
-  "keypoint_features": "full 16x16 DINOv2-S patch grid, PCA 384->64 (92.0% variance), spatial softmax with 32 keypoints + state"
+  "keypoint_features": "full 16x16 DINOv2-S patch grid, PCA 384->64 (92.0% variance), spatial softmax with 32 keypoints + state",
+  "lora_stage2": "LoRA r8/alpha16 on DINOv2-S blocks 8-11 + the flow-kp head, from cached layer-7 tokens (257x384 fp16 per frame, 4.8 GB), 2 epochs, lr 3e-4 (LoRA) / 1e-4 (head); val flow loss 0.296 -> 0.279, chunk MAE 24.9 -> 23.4; 34 min on 4 vCPU; adapters merged for inference"
  },
  "execute_8": {
   "stay": {
@@ -143,6 +144,24 @@
    "val_chunk_mae": 29.019412994384766,
    "fit_s": 271.683,
    "eval_s": 88.45763444900513
+  }
+ },
+ "execute_16_lora": {
+  "flow-kp-lora": {
+   "success_rate": 0.02,
+   "avg_max_coverage": 0.41783620530352406,
+   "val_action_mae": 10.18466854095459,
+   "val_chunk_mae": 23.369068145751953,
+   "fit_s": 2017.8,
+   "eval_s": 86.45558547973633
+  },
+  "flow-kp-lora-sample": {
+   "success_rate": 0.02,
+   "avg_max_coverage": 0.420911599515185,
+   "val_action_mae": 10.18466854095459,
+   "val_chunk_mae": 23.369068145751953,
+   "fit_s": 2017.8,
+   "eval_s": 86.22681975364685
   }
  }
 }

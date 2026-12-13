@@ -199,6 +199,8 @@ the goal; raw numbers are in
 | 16×16 patch tokens (PCA 64) + 32 spatial-softmax keypoints + `mlp` | - | 0.212 |
 | 16×16 patch tokens (PCA 64) + 32 spatial-softmax keypoints + `flow`, sampled | - | 0.394 |
 | 16×16 patch tokens (PCA 64) + 32 spatial-softmax keypoints + `flow` | - | **0.424** (2 / 50 succeed) |
+| same + LoRA stage 2 on blocks 8-11 (`fmht finetune`, 2 epochs) | - | 0.418 (1 / 50) |
+| same + LoRA stage 2, sampled | - | 0.421 (1 / 50) |
 
 What this shows:
 
@@ -216,12 +218,16 @@ What this shows:
   2.0-2.2× the coverage of regression heads with the same features.
 - **Commitment matters.** Executing more of each sampled chunk helps: flow coverage was
   0.158, 0.267 and 0.335 for 4, 8 and 16 executed steps.
+- **LoRA on the top blocks improved offline numbers, not control.** Two epochs of stage-2
+  fine-tuning (34 min on CPU) lowered the validation flow loss from 0.296 to 0.279 and the
+  chunk MAE from 24.9 to 23.4. In closed loop coverage stayed at 0.42; the gain for sampled
+  chunks (0.394 to 0.421) is within the noise of 50 episodes. Training loss was still
+  falling, so longer runs or a GPU may change this. We have not measured that yet.
 - **Offline error does not predict control.** Chunk MAE ranks `mlp` ≈ `flow` ≫ `ridge`; in
   closed loop the order is `flow` ≫ `mlp` ≈ `ridge`.
 
 For tasks like PushT, use cached frozen features for fast iteration and as a baseline.
-Expect to need fine-tuning (roadmap: LoRA stage 2) or richer spatial features for real
-success.
+Expect to need longer fine-tuning or end-to-end training for real success.
 
 Measured with [`examples/robot_reach_policy.py`](examples/robot_reach_policy.py)
 (100 toy demos, frozen DINOv2-S, 4 vCPUs). A `ridge` policy fits in **0.1 s**. In closed
@@ -233,6 +239,26 @@ because of compounding errors. Frozen features do not remove the need for recove
 Episodes are `*.npz` files with `images (T,H,W,3)`, `actions (T,A)` and optional
 `state (T,S)`. Each frame's target is the next `chunk` actions. Validation holds out whole
 episodes.
+
+### Stage 2: LoRA on the top blocks
+
+When frozen features plateau, fine-tune only the top of the backbone without leaving the
+cached-feature workflow. Cache the tokens of an intermediate layer once. Then train LoRA
+adapters on the blocks above it together with your best head. The bottom blocks are never
+recomputed, so a step costs about one forward pass of the whole model, and that is
+feasible on a CPU.
+
+```bash
+fmht extract dinov2-s lerobot:lerobot/pusht --chunk 16 --pool tokens --layers 7 --out feats/tok7
+fmht finetune runs/pusht/flow-kp feats/tok7 --out runs/pusht/flow-kp-lora --epochs 2
+fmht predict runs/pusht/flow-kp-lora frame.png    # adapters are merged into the backbone
+```
+
+The new run directory is an ordinary run. The adapters are merged at load time, so
+`Predictor`, `PolicyRunner` and `fmht export --full` work unchanged with no extra latency.
+The best epoch is kept, including epoch 0, the head you started from. Supported backbones
+are HF ViT/DINOv2-style encoders and toy-vit. Heads trained with frame history or on fused
+backbones are not supported yet.
 
 ### Language-conditioned policies
 

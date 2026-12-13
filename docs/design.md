@@ -193,6 +193,8 @@ Done:
 - full ONNX export (`fmht export --full`: pixels to output in one graph)
 - in-browser demo (GitHub Pages): DINOv2-S via ONNX Runtime Web, heads in JavaScript, export
   to an fmht run directory
+- stage 2: LoRA on the blocks above a cached intermediate layer (`--pool tokens`,
+  `fmht finetune`), initialised from the best cached-feature head and merged for inference
 
 Next:
 
@@ -200,4 +202,3 @@ Next:
 - text-embedding task conditioning (SigLIP text tower) so policies generalise to new phrasings
 - keypoint tasks; video-clip sources for V-JEPA 2
 - torchao int8 / int4 backbone quantisation; OpenVINO export
-- optional stage 2: LoRA fine-tuning initialised from the best cached-feature head
