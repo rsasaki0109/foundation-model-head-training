@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 
 import gym_pusht  # noqa: F401  (registers the environment)
@@ -44,6 +45,9 @@ POLICIES = {
     "flow-kp": dict(head="flow", inputs=["patch", "state"], epochs=300, lr=1e-3, head_kwargs={"keypoints": 32}),
 }
 SPATIAL = {"mlp-kp", "flow-kp"}
+# stage 2: LoRA on DINOv2 blocks 8-11, initialised from the cached-feature run named here; needs
+# `fmht extract dinov2-s lerobot:lerobot/pusht --chunk 16 --pool tokens --layers 7` (--tokens-store)
+LORA = {"flow-kp-lora": "flow-kp"}
 
 
 def rollout(runner: PolicyRunner | None, seed: int, max_steps: int = 300) -> tuple[float, bool]:
@@ -69,6 +73,8 @@ def main() -> None:
     ap.add_argument("--execute", type=int, default=8)
     ap.add_argument("--policies", default="stay,state-ridge,ridge,mlp,mlp-hist2,ep,flow,flow-sample")
     ap.add_argument("--spatial-store", default=None, help="fine-grid (PCA) patch store for *-kp policies")
+    ap.add_argument("--tokens-store", default=None, help="layer-7 token store for *-lora policies")
+    ap.add_argument("--lora-epochs", type=int, default=2)
     ap.add_argument("--runs", default="runs/pusht")
     ap.add_argument("--out", default="pusht_closed_loop.json")
     args = ap.parse_args()
@@ -82,17 +88,25 @@ def main() -> None:
             runner = None
         else:
             base = name.removesuffix("-sample")
-            kw = dict(POLICIES[base])
             run_dir = f"{args.runs}/{base}"
-            try:
-                p = Predictor.load(run_dir)
-            except FileNotFoundError:
-                if base in SPATIAL and spatial is None:
-                    raise SystemExit(f"{base} needs --spatial-store") from None
-                r = fmht.train(spatial if base in SPATIAL else store, progress=False, out_dir=run_dir, **kw)
-                fit_s = r.timings["fit_s"]
-                p = Predictor.load(run_dir)
-            offline = json.load(open(f"{run_dir}/metrics.json"))["metrics"]
+            if base in LORA:
+                if not os.path.exists(f"{run_dir}/lora.safetensors"):
+                    if args.tokens_store is None:
+                        raise SystemExit(f"{base} needs --tokens-store")
+                    from fmht.finetune import finetune
+
+                    m = finetune(f"{args.runs}/{LORA[base]}", args.tokens_store, run_dir, epochs=args.lora_epochs)
+                    fit_s = m["timings"]["fit_s"]
+                offline = json.load(open(f"{run_dir}/metrics.json"))["after"]
+            else:
+                if not os.path.exists(f"{run_dir}/head.safetensors"):
+                    if base in SPATIAL and spatial is None:
+                        raise SystemExit(f"{base} needs --spatial-store")
+                    r = fmht.train(spatial if base in SPATIAL else store, progress=False, out_dir=run_dir,
+                                   **POLICIES[base])
+                    fit_s = r.timings["fit_s"]
+                offline = json.load(open(f"{run_dir}/metrics.json"))["metrics"]
+            p = Predictor.load(run_dir)
             if name.endswith("-sample"):  # flow head: stochastic samples instead of the noise-free path
                 p.head.noise_scale = 1.0
             runner = PolicyRunner(p, execute=args.execute)
