@@ -1,0 +1,103 @@
+"""Closed-loop evaluation of frozen-feature policies in the PushT simulator.
+
+Offline action error says little about whether a policy can actually push the T into its
+goal. This script trains heads on cached DINOv2-S features of ``lerobot/pusht`` and rolls
+them out in ``gym-pusht`` with the protocol used by Diffusion Policy / LeRobot: the same
+initial states for every policy (seeds 0..N-1), at most 300 steps, a 16-step action chunk
+of which the first ``--execute`` steps are run before re-planning. Reported: success rate
+(coverage > 95%) and average max coverage.
+
+    pip install "foundation-model-head-training[hf,lerobot]" gym-pusht
+    fmht extract dinov2-s lerobot:lerobot/pusht --chunk 16 --pool cls,mean,patch --patch-grid 4 --out feats/pusht
+    python examples/pusht_closed_loop.py feats/pusht/train --episodes 50
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+
+import gymnasium as gym
+import gym_pusht  # noqa: F401  (registers the environment)
+import numpy as np
+
+import fmht
+from fmht.predict import PolicyRunner, Predictor
+
+POLICIES = {
+    "state-ridge": dict(head="ridge", inputs=["state"]),
+    "ridge": dict(head="ridge", inputs=["cls", "mean", "state"]),
+    "mlp": dict(head="mlp", inputs=["cls", "mean", "state"], epochs=100),
+    "mlp-hist2": dict(head="mlp", inputs=["cls", "mean", "state"], epochs=100, history=2),
+    "ep": dict(head="ep", inputs=["patch", "state"], epochs=100),
+    "flow": dict(head="flow", inputs=["cls", "mean", "state"], epochs=300, lr=1e-3),
+}
+
+
+def rollout(runner: PolicyRunner | None, seed: int, max_steps: int = 300) -> tuple[float, bool]:
+    env = gym.make("gym_pusht/PushT-v0", obs_type="pixels_agent_pos")
+    obs, _ = env.reset(seed=seed)
+    if runner is not None:
+        runner.reset()
+    best = 0.0
+    for _ in range(max_steps):
+        action = obs["agent_pos"] if runner is None else runner.act(obs["pixels"], state=obs["agent_pos"])
+        obs, _, terminated, truncated, info = env.step(np.asarray(action, np.float32))
+        best = max(best, float(info["coverage"]))
+        if terminated or truncated:
+            break
+    env.close()
+    return best, best > 0.95
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("store")
+    ap.add_argument("--episodes", type=int, default=50)
+    ap.add_argument("--execute", type=int, default=8)
+    ap.add_argument("--policies", default=",".join(["stay", *POLICIES, "flow-sample"]))
+    ap.add_argument("--runs", default="runs/pusht")
+    ap.add_argument("--out", default="pusht_closed_loop.json")
+    args = ap.parse_args()
+
+    store = fmht.FeatureStore.open(args.store)
+    results = {}
+    for name in args.policies.split(","):
+        fit_s, offline = 0.0, {}
+        if name == "stay":  # do nothing: the coverage the initial state already has
+            runner = None
+        else:
+            kw = dict(POLICIES[name.removesuffix("-sample")])
+            run_dir = f"{args.runs}/{name.removesuffix('-sample')}"
+            try:
+                p = Predictor.load(run_dir)
+            except FileNotFoundError:
+                r = fmht.train(store, progress=False, out_dir=run_dir, **kw)
+                fit_s = r.timings["fit_s"]
+                p = Predictor.load(run_dir)
+            offline = json.load(open(f"{run_dir}/metrics.json"))["metrics"]
+            if name.endswith("-sample"):  # flow head: stochastic samples instead of the noise-free path
+                p.head.noise_scale = 1.0
+            runner = PolicyRunner(p, execute=args.execute)
+        t0 = time.time()
+        cov, succ = zip(*(rollout(runner, s) for s in range(args.episodes)))
+        results[name] = {
+            "success_rate": float(np.mean(succ)),
+            "avg_max_coverage": float(np.mean(cov)),
+            "val_action_mae": offline.get("val_action_mae"),
+            "val_chunk_mae": offline.get("val_chunk_mae"),
+            "fit_s": fit_s,
+            "eval_s": time.time() - t0,
+        }
+        r = results[name]
+        print(
+            f"{name:12s} success {100 * r['success_rate']:5.1f}%  avg max coverage {r['avg_max_coverage']:.3f}"
+            f"  (offline chunk MAE {r['val_chunk_mae'] or float('nan'):.1f}, eval {r['eval_s']:.0f}s)",
+            flush=True,
+        )
+        json.dump(results, open(args.out, "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()
