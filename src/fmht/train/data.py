@@ -38,6 +38,7 @@ class FeatureData:
         in_memory: bool | str = "auto",
         extras: list[str] | None = None,
         history: int = 0,
+        tasks: list[str] | None = None,
     ):
         self.stores = stores if isinstance(stores, list) else [stores]
         base = self.stores[0]
@@ -75,6 +76,18 @@ class FeatureData:
                 s = None if scale is None else torch.from_numpy(np.array(scale[: self.views, sel]))
                 self._ram[name] = (d, s)
         self._extras = {e: torch.from_numpy(np.array(base.extra(e)[sel])) for e in self.extras}
+        # language conditioning: one-hot over the *training* task list (``tasks``), remapped by
+        # instruction text so splits with different task tables still line up
+        self.tasks = tasks
+        if tasks is not None and "task_index" in self._extras:
+            own = base.meta.get("dataset", {}).get("meta", {}).get("tasks") or tasks
+            remap = torch.tensor([tasks.index(t) if t in tasks else -1 for t in own], dtype=torch.long)
+            ti = remap[self._extras["task_index"].long().clamp(0, len(own) - 1)]
+            self._task_onehot = torch.zeros(len(ti), len(tasks))
+            ok = ti >= 0  # unseen instructions get an all-zero vector
+            self._task_onehot[ok.nonzero()[:, 0], ti[ok]] = 1.0
+        else:
+            self._task_onehot = None
         t = base.targets()
         self._targets = None if t is None else np.asarray(t[sel])
         self._hist = self._history_map() if history > 0 else None
@@ -119,6 +132,8 @@ class FeatureData:
         for e in self.extras:
             if e not in ("episode_index", "frame_index", "action_pad", "task_index"):
                 out[e] = tuple(self._extras[e].shape[1:]) or (1,)
+        if self._task_onehot is not None:
+            out["task_onehot"] = (self._task_onehot.shape[1],)
         return out
 
     def _gather(self, name: str, pos: np.ndarray, views: np.ndarray) -> torch.Tensor:
@@ -154,6 +169,8 @@ class FeatureData:
         for e in self.extras:
             v = self._extras[e][pt]
             out[e] = v.float().reshape(len(pos), -1) if e not in ("action_pad",) else v.float()
+        if self._task_onehot is not None:
+            out["task_onehot"] = self._task_onehot[pt]
         return out
 
     def targets(self, pos: np.ndarray | None = None) -> np.ndarray:

@@ -84,6 +84,7 @@ class TrainResult:
     timings: dict[str, float]
     inputs: list[str]
     feature_spec: dict[str, Any]
+    pca: dict[str, torch.Tensor] = field(default_factory=dict)  # projections of compressed stores
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -139,7 +140,20 @@ def default_inputs(stores: list[FeatureStore], head: str, task: str) -> list[str
         names += [pre + f for f in vec]
     if task == "policy" and "state" in stores[0].extras:
         names.append("state")
+    if task == "policy" and len(store_tasks(stores[0]) or []) > 1:
+        names.append("task_onehot")  # language-conditioned: several instructions in the data
     return names
+
+
+def store_tasks(store: FeatureStore) -> list[str] | None:
+    """Language instructions of an episode store (``meta.tasks``), if it has a task_index."""
+    if "task_index" not in store.extras:
+        return None
+    tasks = store.meta.get("dataset", {}).get("meta", {}).get("tasks")
+    if tasks:
+        return [str(t) for t in tasks]
+    n = int(store.extra("task_index").max()) + 1 if store.n else 1
+    return [str(i) for i in range(n)]
 
 
 def split_indices(store: FeatureStore, frac: float, seed: int) -> tuple[np.ndarray, np.ndarray]:
@@ -183,6 +197,21 @@ def _predict(
                 if e in b:
                     extras.setdefault(e, []).append(b[e])
     return torch.cat(outs), {k: torch.cat(v) for k, v in extras.items()}
+
+
+def generative_val_loss(
+    head: Head, task: Task, data: FeatureData, y: torch.Tensor, seed: int = 0, batch_size: int = 2048
+) -> float:
+    """Validation objective of generative heads (e.g. flow matching), with fixed noise."""
+    head.eval()
+    total, count = 0.0, 0
+    with torch.random.fork_rng(), torch.inference_mode():
+        torch.manual_seed(seed)
+        for s in range(0, len(data), batch_size):
+            pos = np.arange(s, min(len(data), s + batch_size))
+            total += head.training_loss(data.get(pos), y[torch.from_numpy(pos)], task).item() * len(pos)
+            count += len(pos)
+    return total / max(1, count)
 
 
 def evaluate_head(head: Head, task: Task, data: FeatureData) -> dict[str, float]:
@@ -250,20 +279,27 @@ def train(
     if cfg.history:
         if task.name != "policy":
             raise ValueError("history is only supported for the policy task")
-    feat_fields = [n for n in inputs if n not in base.extras and "~h" not in n]
+    feat_fields = [n for n in inputs if n not in base.extras and "~h" not in n and n != "task_onehot"]
     extra_fields = [n for n in inputs if n in base.extras] + [e for e in NON_INPUT_EXTRAS if e in base.extras]
+    tasks = None
+    if "task_onehot" in inputs:
+        tasks = store_tasks(base)
+        if tasks is None:
+            raise ValueError("input 'task_onehot' needs a store with a task_index extra (episodes with instructions)")
+        extra_fields.append("task_index")
+        task.cfg["instructions"] = tasks
     if cfg.history:
         inputs = inputs + [f"{f}~h{cfg.history}" for f in feat_fields if len(base.fields[f]["shape"]) == 1]
 
     with Timer() as t_load:
         if va_stores:
             tr_idx, va_idx = None, None
-            train_data = FeatureData(tr_stores, feat_fields, None, cfg.in_memory, extra_fields, cfg.history)
-            val_data = FeatureData(va_stores, feat_fields, None, cfg.in_memory, extra_fields, cfg.history)
+            train_data = FeatureData(tr_stores, feat_fields, None, cfg.in_memory, extra_fields, cfg.history, tasks)
+            val_data = FeatureData(va_stores, feat_fields, None, cfg.in_memory, extra_fields, cfg.history, tasks)
         else:
             tr_idx, va_idx = split_indices(base, cfg.val_fraction, cfg.seed)
-            train_data = FeatureData(tr_stores, feat_fields, tr_idx, cfg.in_memory, extra_fields, cfg.history)
-            val_data = FeatureData(tr_stores, feat_fields, va_idx, cfg.in_memory, extra_fields, cfg.history)
+            train_data = FeatureData(tr_stores, feat_fields, tr_idx, cfg.in_memory, extra_fields, cfg.history, tasks)
+            val_data = FeatureData(tr_stores, feat_fields, va_idx, cfg.in_memory, extra_fields, cfg.history, tasks)
     timings["load_s"] = round(t_load.elapsed, 3)
 
     y_train_np = train_data.targets()
@@ -287,6 +323,15 @@ def train(
             for s in tr_stores[1:]
         ],
     }
+
+    from ..store.compress import load_pca
+
+    pca: dict[str, torch.Tensor] = {}
+    for i, st in enumerate(tr_stores):
+        pre = "" if i == 0 else f"s{i}."
+        pca.update({pre + k: v for k, v in load_pca(st.path).items()})
+    if pca:
+        feature_spec["pca"] = sorted({k.rsplit(".", 1)[0] for k in pca})
 
     sweep_rows: list[dict[str, Any]] = []
     history: list[dict[str, Any]] = []
@@ -314,7 +359,7 @@ def train(
         metrics = {f"val_{k}": v for k, v in evaluate_head(head, task, val_data).items()}
         for i, te in enumerate(te_stores):
             test_data = FeatureData(
-                [te] + _as_stores(None), feat_fields, None, cfg.in_memory, extra_fields, cfg.history
+                [te] + _as_stores(None), feat_fields, None, cfg.in_memory, extra_fields, cfg.history, tasks
             )
             for k, v in evaluate_head(head, task, test_data).items():
                 metrics[f"test_{k}" if i == 0 else f"test{i}_{k}"] = v
@@ -325,7 +370,7 @@ def train(
     timings["train_samples"] = len(train_data)
     timings["head_params"] = sum(p.numel() for p in head.parameters())
 
-    result = TrainResult(None, head, task, cfg, metrics, sweep_rows, history, timings, inputs, feature_spec)
+    result = TrainResult(None, head, task, cfg, metrics, sweep_rows, history, timings, inputs, feature_spec, pca)
     if cfg.out_dir:
         result.run_dir = save_run(result, cfg.out_dir)
     return result
@@ -373,6 +418,11 @@ def _train_sgd(cfg, task, in_shapes, stats, train_data, val_data, y_train, y_val
             }
         )
 
+    generative = hasattr(runs[0]["head"], "training_loss")
+
+    def better(a: float, b: float) -> bool:
+        return a < b if generative else task.better(a, b)
+
     aug = FeatureAugment(**cfg.feature_aug)
     use_views = cfg.use_views and train_data.views > 1
     mixup = aug.mixup if task.name == "classification" else 0.0
@@ -417,7 +467,10 @@ def _train_sgd(cfg, task, in_shapes, stats, train_data, val_data, y_train, y_val
                     oh = torch.nn.functional.one_hot(target, task.out_dim).float()
                     target = lam * oh + (1 - lam) * oh[p2]
                 for j, r in enumerate(active):
-                    loss = task.loss(r["head"](batch), target, batch)
+                    if hasattr(r["head"], "training_loss"):  # generative heads (flow matching)
+                        loss = r["head"].training_loss(batch, target, task)
+                    else:
+                        loss = task.loss(r["head"](batch), target, batch)
                     r["opt"].zero_grad(set_to_none=True)
                     loss.backward()
                     r["opt"].step()
@@ -426,12 +479,15 @@ def _train_sgd(cfg, task, in_shapes, stats, train_data, val_data, y_train, y_val
             row: dict[str, Any] = {"epoch": epoch + 1}
             if (epoch + 1) % cfg.eval_every == 0 or epoch + 1 == cfg.epochs:
                 for j, r in enumerate(active):
-                    m = evaluate_head(r["head"], task, val_data)
-                    score = m[task.primary]
                     tag = json.dumps(r["combo"]) if r["combo"] else "default"
                     row[f"{tag}/loss"] = losses[j] / steps_per_epoch
-                    row[f"{tag}/val_{task.primary}"] = score
-                    if r["best"] is None or task.better(score, r["best"]):
+                    if generative:  # select samplers on their own objective, not on a point estimate
+                        score = generative_val_loss(r["head"], task, val_data, y_val, cfg.seed)
+                        row[f"{tag}/val_loss"] = score
+                    else:
+                        score = evaluate_head(r["head"], task, val_data)[task.primary]
+                        row[f"{tag}/val_{task.primary}"] = score
+                    if r["best"] is None or better(score, r["best"]):
                         r["best"], r["bad"], r["best_epoch"] = score, 0, epoch + 1
                         r["best_state"] = {k: v.detach().clone() for k, v in r["head"].state_dict().items()}
                     else:
@@ -441,19 +497,24 @@ def _train_sgd(cfg, task, in_shapes, stats, train_data, val_data, y_train, y_val
             history.append(row)
             if bar is not None:
                 best = [r["best"] for r in runs if r["best"] is not None]
-                pick = (max if task.mode == "max" else min)(best) if best else float("nan")
-                bar.update(tid, advance=1, msg=f"best val {task.primary}={pick:.4f}")
+                pick = (max if task.mode == "max" and not generative else min)(best) if best else float("nan")
+                name = "loss" if generative else task.primary
+                bar.update(tid, advance=1, msg=f"best val {name}={pick:.4f}")
     finally:
         if bar is not None:
             bar.stop()
 
     for r in runs:  # epochs=0 (e.g. pure zero-shot text init) or every run skipped evaluation
         if r["best"] is None:
-            r["best"] = evaluate_head(r["head"], task, val_data)[task.primary]
+            r["best"] = (
+                generative_val_loss(r["head"], task, val_data, y_val, cfg.seed)
+                if generative
+                else evaluate_head(r["head"], task, val_data)[task.primary]
+            )
             r["best_state"] = {k: v.detach().clone() for k, v in r["head"].state_dict().items()}
     best_run = None
     for r in runs:
-        if r["best"] is not None and (best_run is None or task.better(r["best"], best_run["best"])):
+        if r["best"] is not None and (best_run is None or better(r["best"], best_run["best"])):
             best_run = r
     assert best_run is not None
     best_run["head"].load_state_dict(best_run["best_state"])
@@ -461,7 +522,7 @@ def _train_sgd(cfg, task, in_shapes, stats, train_data, val_data, y_train, y_val
         {
             **r["hp"],
             **{k: v for k, v in r["combo"].items() if k not in r["hp"]},
-            f"val_{task.primary}": r["best"],
+            ("val_loss" if generative else f"val_{task.primary}"): r["best"],
             "best_epoch": r["best_epoch"],
             "selected": r is best_run,
         }
@@ -482,6 +543,8 @@ def save_run(result: TrainResult, out_dir: str | Path) -> Path:
     head = result.head
     state = {k: v.contiguous() for k, v in head.state_dict().items()}
     save_file(state, str(out / "head.safetensors"))
+    if result.pca:
+        save_file({k: v.contiguous() for k, v in result.pca.items()}, str(out / "pca.safetensors"))
     head_kwargs = dict(result.config.head_kwargs)
     sel = getattr(head, "selected_hparams", {})
     for k, v in sel.items():

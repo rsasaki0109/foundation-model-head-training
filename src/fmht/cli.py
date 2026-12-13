@@ -311,12 +311,13 @@ def predict(
     images: list[Path] = typer.Argument(...),
     device: str = typer.Option("auto"),
     top: int = typer.Option(3),
+    task: str | None = typer.Option(None, help="language instruction (language-conditioned policies)"),
 ) -> None:
     """Run backbone + head on image files."""
     from .predict import Predictor
 
     p = Predictor.load(run, device=device)
-    out = p.predict([str(i) for i in images])
+    out = p.predict([str(i) for i in images], task=task)
     for i, path in enumerate(images):
         if "probs" in out and "label" in out:
             probs = out["probs"][i]
@@ -332,12 +333,17 @@ def predict(
 
 
 @app.command()
-def export(run: Path = typer.Argument(...), out: Path = typer.Argument(Path("head.onnx"))) -> None:
-    """Export a trained head to ONNX."""
+def export(
+    run: Path = typer.Argument(...),
+    out: Path = typer.Argument(Path("head.onnx")),
+    full: bool = typer.Option(False, "--full", help="backbone + pooling + head in one graph (pixels -> output)"),
+) -> None:
+    """Export a trained head (or, with --full, the whole image -> output pipeline) to ONNX."""
     from .predict import Predictor
 
     p = Predictor.load(run, device="cpu")
-    console.print(f"exported -> {p.export_onnx(out)}")
+    path = p.export_onnx(out, full=full)
+    console.print(f"exported -> {path}" + (f" (preprocessing: {path}.json)" if full else ""))
 
 
 @app.command()
@@ -442,13 +448,35 @@ def demo_data(
     episodes: int = typer.Option(40),
     steps: int = typer.Option(30),
     dart_noise: float = typer.Option(0.02, help="noise on executed actions (recovery data)"),
+    goals: int = typer.Option(1, help=">1: several coloured goals + a language instruction per episode"),
 ) -> None:
     """Generate an offline toy dataset (reach: visuomotor episodes for policy heads)."""
     from .data import make_reach_episodes
 
     if kind != "reach":
         raise typer.BadParameter("only 'reach' is available (classification demo: synthetic:shapes)")
-    console.print(f"wrote -> {make_reach_episodes(out, episodes, steps, dart_noise=dart_noise)}")
+    console.print(f"wrote -> {make_reach_episodes(out, episodes, steps, dart_noise=dart_noise, goals=goals)}")
+
+
+@app.command()
+def world(
+    store: Path = typer.Argument(..., help="episode feature store (episodes: / lerobot:)"),
+    field: str = typer.Option("cls", help="feature field to model (cls, mean, pooled, patch, ...)"),
+    horizon: int = typer.Option(1, help="predict z[t+horizon] from z[t] and the next `horizon` actions"),
+    kind: str = typer.Option("ridge", help="ridge (closed form) | mlp"),
+    epochs: int = typer.Option(50),
+    out: Path | None = typer.Option(None),
+) -> None:
+    """Fit a feature-space world model (DINO-WM style) and report it against the copy baseline."""
+    from .world import fit_world_model
+
+    _, m = fit_world_model(store, field=field, horizon=horizon, kind=kind, epochs=epochs, out_dir=out)
+    t = Table("metric", "train", "val")
+    for k in ("mse", "mse_copy", "mse_vs_copy", "r2_delta", "cos"):
+        t.add_row(k, f"{m['train_' + k]:.4f}", f"{m['val_' + k]:.4f}")
+    t.add_row("mse (action at mean)", "", f"{m['val_mse_mean_action']:.4f}")
+    console.print(t)
+    console.print(f"{m['train_pairs']} train / {m['val_pairs']} val transitions" + (f" -> {out}" if out else ""))
 
 
 # ---------------------------------------------------------------------- store management
@@ -518,6 +546,28 @@ def store_merge(out: Path, stores: list[Path]) -> None:
 
     st = merge_stores(stores, out)
     console.print(f"merged {len(stores)} stores -> {st.path} ({st.n} samples)")
+
+
+@store_app.command("compress")
+def store_compress(
+    src: Path,
+    out: Path,
+    field: list[str] = typer.Option([], "--field", help="field=dim, e.g. --field patch=64 (repeatable)"),
+    like: Path | None = typer.Option(None, help="reuse the projection of a compressed store (val/test splits)"),
+) -> None:
+    """PCA-compress fields (mostly patch tokens); the projection travels with trained heads."""
+    from .store import compress_store
+
+    dims = {}
+    for f in field:
+        name, _, k = f.partition("=")
+        if not k.isdigit():
+            raise typer.BadParameter(f"expected field=dim, got {f!r}")
+        dims[name] = int(k)
+    st = compress_store(src, out, dims or None, like=like)
+    for name, info in st.meta["pca"].items():
+        console.print(f"{name}: {info['from_dim']} -> {info['dim']} dims, {100 * info['explained']:.1f}% variance kept")
+    console.print(f"-> {st.path} ({st.summary()['size_mb']} MB)")
 
 
 @store_app.command("gc")

@@ -171,7 +171,10 @@ def _pool_grid(patches: torch.Tensor, grid: tuple[int, ...], target: int | None)
     if target is None or (gh <= target and gw <= target):
         return patches.reshape(b, gh * gw, d)
     x = patches.permute(0, 3, 1, 2)
-    x = F.adaptive_avg_pool2d(x, (target, target))
+    if gh % target == 0 and gw % target == 0:  # same result, but static kernel (ONNX-exportable)
+        x = F.avg_pool2d(x, (gh // target, gw // target))
+    else:
+        x = F.adaptive_avg_pool2d(x, (target, target))
     return x.flatten(2).transpose(1, 2).contiguous()
 
 

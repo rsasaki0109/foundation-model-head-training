@@ -8,7 +8,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from .sgd import AttentiveProbe, DenseHead, EfficientProbe, Head, LayerFusionHead, LinearHead, MLPHead
+from .sgd import (
+    AttentiveProbe,
+    DenseHead,
+    EfficientProbe,
+    FlowPolicyHead,
+    Head,
+    LayerFusionHead,
+    LinearHead,
+    MLPHead,
+)
 from .solvers import KNNHead, fit_knn, fit_lbfgs, fit_ncm, fit_ridge
 
 HEADS: dict[str, type[Head]] = {
@@ -18,6 +27,7 @@ HEADS: dict[str, type[Head]] = {
     "ep": EfficientProbe,
     "dense": DenseHead,
     "layerfuse": LayerFusionHead,
+    "flow": FlowPolicyHead,
     "knn": KNNHead,
 }
 
@@ -34,7 +44,8 @@ HEAD_INFO = {
     "mlp": "2-layer MLP; small gains over linear at little cost",
     "attentive": "cross-attention probe over patch tokens (needs pool=patch); best for JEPA/MAE features",
     "ep": "efficient projection-free multi-query attentive probe; attentive accuracy at ~linear cost",
-    "dense": "per-patch decoder for segmentation (needs pool=patch)",
+    "dense": "per-patch decoder for segmentation / depth (needs pool=patch)",
+    "flow": "flow-matching policy head: multimodal action chunks (task=policy / regression)",
     "layerfuse": "learned weighting over multiple layers (extract with layers=[...])",
     "ridge": "closed-form ridge; all lambdas from one eigendecomposition (seconds)",
     "logreg": "full-batch L-BFGS logistic regression with weight-decay path",
@@ -66,6 +77,7 @@ __all__ = [
     "EfficientProbe",
     "DenseHead",
     "LayerFusionHead",
+    "FlowPolicyHead",
     "KNNHead",
     "head_class",
     "is_solver",

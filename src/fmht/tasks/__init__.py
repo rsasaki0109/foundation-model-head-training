@@ -269,8 +269,69 @@ class Segmentation(Task):
         return {"mask_logits": pred, "mask": pred.argmax(1)}
 
 
+class Depth(Task):
+    """Dense regression (monocular depth, height, any per-pixel scalar) from patch tokens.
+
+    Targets: (S, S) float maps; pixels that are NaN or <= ``min_valid`` are ignored. The head
+    predicts a (B, 1, g, g) map of standardised (optionally log) depth that is upsampled to
+    the target resolution for the loss and the metrics (AbsRel, RMSE, delta<1.25).
+    """
+
+    name, primary, mode, dense = "depth", "abs_rel", "min", True
+
+    def fit(self, targets, meta):
+        t = targets.astype(np.float64)
+        valid = np.isfinite(t) & (t > self.cfg.get("min_valid", 0.0))
+        self.cfg.setdefault("min_valid", 0.0)
+        self.cfg.setdefault("log", True)
+        v = np.log(t[valid]) if self.cfg["log"] else t[valid]
+        self.cfg.setdefault("mean", float(v.mean()))
+        self.cfg.setdefault("std", float(v.std() + 1e-6))
+
+    @property
+    def out_dim(self) -> int:
+        return 1
+
+    def encode_targets(self, t):
+        return torch.as_tensor(t, dtype=torch.float32)
+
+    def _valid(self, t: torch.Tensor) -> torch.Tensor:
+        return torch.isfinite(t) & (t > self.cfg.get("min_valid", 0.0))
+
+    def denorm(self, pred: torch.Tensor) -> torch.Tensor:
+        """(B, 1, h, w) network output -> (B, h, w) depth."""
+        z = pred[:, 0] * self.cfg["std"] + self.cfg["mean"]
+        return z.exp() if self.cfg.get("log", True) else z
+
+    def _up(self, pred, size):
+        return F.interpolate(pred, size=size, mode="bilinear", align_corners=False)
+
+    def loss(self, pred, target, batch):
+        p = self._up(pred, target.shape[-2:])[:, 0]
+        m = self._valid(target)
+        t = torch.where(m, target, torch.ones_like(target))
+        tn = ((t.log() if self.cfg.get("log", True) else t) - self.cfg["mean"]) / self.cfg["std"]
+        return ((p - tn).abs() * m).sum() / m.sum().clamp(min=1)
+
+    def metrics(self, pred, target, batch):
+        d = self.denorm(self._up(pred, target.shape[-2:]))
+        m = self._valid(target)
+        p, t = d[m].clamp(min=1e-6), target[m]
+        if t.numel() == 0:
+            return {"abs_rel": float("nan"), "rmse": float("nan"), "delta1": float("nan")}
+        ratio = torch.maximum(p / t, t / p)
+        return {
+            "abs_rel": ((p - t).abs() / t).mean().item(),
+            "rmse": ((p - t) ** 2).mean().sqrt().item(),
+            "delta1": (ratio < 1.25).float().mean().item(),
+        }
+
+    def postprocess(self, pred):
+        return {"depth": self.denorm(pred)}
+
+
 TASKS: dict[str, type[Task]] = {
-    t.name: t for t in (Classification, MultiLabel, Regression, Policy, Segmentation)
+    t.name: t for t in (Classification, MultiLabel, Regression, Policy, Segmentation, Depth)
 }
 
 

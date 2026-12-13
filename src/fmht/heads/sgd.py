@@ -236,3 +236,87 @@ class LayerFusionHead(Head):
 
     def layer_weights(self) -> dict[str, float]:
         return dict(zip(self.vector_names(), self.alpha.softmax(0).tolist()))
+
+
+class FlowPolicyHead(Head):
+    """Conditional flow-matching (rectified flow) head for multimodal action chunks.
+
+    A regression head averages the modes of a multimodal demonstration distribution (go left
+    *or* right around an obstacle becomes "go straight"). This head instead learns a velocity
+    field v(x_t, t | features) that transports Gaussian noise to the (normalised) action chunk,
+    as in diffusion / flow-matching policies (pi0, Diffusion Policy), but on cached frozen
+    features so it trains on a CPU. ``forward`` integrates ``steps`` Euler steps from
+    ``noise_scale`` x N(0, I) (0 = deterministic, the default for evaluation); ``sample`` draws
+    several stochastic chunks.
+    """
+
+    def __init__(
+        self,
+        inputs,
+        out_dim,
+        stats=None,
+        hidden: int = 512,
+        depth: int = 3,
+        steps: int = 10,
+        time_dim: int = 64,
+        noise_scale: float = 0.0,
+        dropout: float = 0.0,
+        **_: Any,
+    ):
+        super().__init__(inputs, out_dim, stats)
+        self.steps, self.time_dim, self.noise_scale = steps, time_dim, noise_scale
+        self.cond = nn.Sequential(nn.Linear(self.vector_dim, hidden), nn.GELU(), nn.LayerNorm(hidden))
+        layers: list[nn.Module] = []
+        d = out_dim + hidden + time_dim
+        for _ in range(depth - 1):
+            layers += [nn.Linear(d, hidden), nn.GELU(), nn.LayerNorm(hidden), nn.Dropout(dropout)]
+            d = hidden
+        layers.append(nn.Linear(d, out_dim))
+        self.vel = nn.Sequential(*layers)
+        freqs = torch.exp(torch.linspace(0, math.log(1000.0), time_dim // 2))
+        self.register_buffer("freqs", freqs, persistent=False)
+
+    def _temb(self, t: torch.Tensor) -> torch.Tensor:
+        a = t[:, None] * self.freqs[None] * math.pi
+        return torch.cat([a.sin(), a.cos()], -1)
+
+    def velocity(self, x: torch.Tensor, t: torch.Tensor, c: torch.Tensor) -> torch.Tensor:
+        return self.vel(torch.cat([x, c, self._temb(t)], -1))
+
+    def condition(self, batch) -> torch.Tensor:
+        return self.cond(self.concat_vectors(self.normed(batch)))
+
+    def integrate(self, c: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
+        dt = 1.0 / self.steps
+        for k in range(self.steps):
+            t = torch.full((x.shape[0],), k * dt, dtype=x.dtype, device=x.device)
+            x = x + dt * self.velocity(x, t, c)
+        return x
+
+    def forward(self, batch):
+        c = self.condition(batch)
+        x = torch.randn(c.shape[0], self.out_dim, device=c.device) * self.noise_scale
+        return self.integrate(c, x)
+
+    @torch.no_grad()
+    def sample(self, batch, n: int = 8, noise_scale: float = 1.0) -> torch.Tensor:
+        """(B, n, out_dim) stochastic samples in the head's normalised output space."""
+        c = self.condition(batch)
+        b = c.shape[0]
+        c = c.repeat_interleave(n, 0)
+        x = torch.randn(b * n, self.out_dim, device=c.device) * noise_scale
+        return self.integrate(c, x).view(b, n, -1)
+
+    def training_loss(self, batch, target, task) -> torch.Tensor:
+        """Flow-matching loss: regress v = x1 - x0 at x_t = (1 - t) x0 + t x1."""
+        x1 = task._norm(target)  # (B, out_dim) standardised targets (Regression / Policy)
+        x0 = torch.randn_like(x1)
+        t = torch.rand(x1.shape[0], device=x1.device)
+        xt = (1 - t[:, None]) * x0 + t[:, None] * x1
+        err = (self.velocity(xt, t, self.condition(batch)) - (x1 - x0)) ** 2
+        pad = batch.get("action_pad")
+        if pad is None or "shape" not in task.cfg:
+            return err.mean()
+        shape = task.cfg["shape"]
+        w = (1 - pad).unsqueeze(-1).expand(len(x1), *shape).reshape(len(x1), -1)
+        return (err * w).sum() / w.sum().clamp(min=1)
