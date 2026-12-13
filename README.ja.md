@@ -2,7 +2,15 @@
 
 **基盤モデルを凍結し、特徴量を一度だけ抽出・キャッシュして、CPU でも数秒〜数分で下流タスクのヘッドを学習するフレームワーク**
 
-[English README](README.md) · [設計・関連研究](docs/design.md)
+[![Live demo](https://img.shields.io/badge/demo-ブラウザで試す-2f6fed)](https://rsasaki0109.github.io/foundation-model-head-training/demo.html)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb)
+
+[English README](README.md) · [設計・関連研究](docs/design.md) · [プロジェクトページ](https://rsasaki0109.github.io/foundation-model-head-training/)
+
+> **インストール不要で試せます。**
+> [ブラウザデモ](https://rsasaki0109.github.io/foundation-model-head-training/demo.html)では、凍結した DINOv2-S がブラウザ内（ONNX Runtime Web）で動きます。
+> 特徴量をキャッシュし、ridge / NCM / ロジスティック回帰ヘッドをミリ秒で学習します。
+> 学習したヘッドは fmht の run ディレクトリ形式でダウンロードでき、`fmht.Predictor.load()` でそのまま読み込めます。
 
 ## なぜ必要か
 
@@ -56,7 +64,7 @@
 ## インストールと使い方
 
 ```bash
-pip install "foundation-model-head-training[hf]"
+pip install "foundation-model-head-training[hf] @ git+https://github.com/rsasaki0109/foundation-model-head-training"   # PyPI 公開前は GitHub から
 
 fmht doctor                                       # ハードウェア情報と CPU チューニングのヒント
 fmht estimate dinov2-s --images 100000            # 抽出にかかる時間の見積もり

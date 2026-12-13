@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>fmht demo: train a head on frozen DINOv2 in your browser</title>
+  <meta name="description" content="Teach a classifier in seconds: frozen DINOv2 features computed in your browser, heads trained on cached features. No server, no GPU.">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<nav class="nav"><div class="wrap">
+  <a class="brand" href="./">fmht<span>.</span></a>
+  <div class="links">
+    <a href="./">Home</a>
+    <a href="./#quickstart">Quickstart</a>
+    <a href="https://github.com/rsasaki0109/foundation-model-head-training">GitHub</a>
+  </div>
+</div></nav>
+
+<main class="wrap">
+  <div class="demo-head">
+    <div class="eyebrow">Live demo · runs 100% in your browser</div>
+    <h1>Freeze DINOv2, cache features, train a head in milliseconds</h1>
+    <p>This page is the fmht workflow in miniature. The frozen backbone runs <b>once per image</b> on your CPU (WebAssembly).
+      Its features are cached, and every head you train afterwards only touches the cache, so retraining is instant.
+      Your images never leave your device.</p>
+  </div>
+
+  <div class="steps">
+    <!-- 1 backbone -->
+    <section class="step" id="step-backbone">
+      <header><div class="num-badge">1</div><h2>Frozen backbone</h2>
+        <span class="status" id="bb-status">not loaded (loads on first use)</span></header>
+      <div class="row">
+        <select id="bb-select" aria-label="backbone">
+          <option value="q8" selected>DINOv2-S · int8 (~25 MB, fast)</option>
+          <option value="fp32">DINOv2-S · fp32 (~88 MB, matches Python exactly)</option>
+        </select>
+        <button class="btn" id="bb-load">Load model</button>
+      </div>
+      <p class="note">Same preprocessing and pooling as <code>fmht extract dinov2-s --pool cls,mean</code>: resize 256, center-crop 224,
+        and the CLS token concatenated with the mean patch token (768 dims).</p>
+    </section>
+
+    <!-- 2 data -->
+    <section class="step" id="step-data">
+      <header><div class="num-badge">2</div><h2>Data → feature cache</h2></header>
+      <div class="row">
+        <button class="btn primary" id="example-btn">Load example: 4 shapes × 24 images</button>
+        <button class="btn" id="add-class">+ Add class</button>
+        <span class="muted" style="font-size:.9rem">or add your own photos / webcam shots to each class</span>
+      </div>
+      <div class="classes" id="classes"></div>
+      <div class="meter"><div id="extract-meter"></div></div>
+      <div class="kpis">
+        <div class="kpi"><b id="k-cached">0</b><span>images in feature cache</span></div>
+        <div class="kpi"><b id="k-backbone">0</b><span>backbone forward passes</span></div>
+        <div class="kpi"><b id="k-speed">–</b><span>images / s (extraction)</span></div>
+        <div class="kpi"><b id="k-mem">0 KB</b><span>cache size (float32)</span></div>
+      </div>
+      <p class="note">Dashed thumbnails are held out for validation (every 4th image of a class with ≥ 4 images).</p>
+    </section>
+
+    <!-- 3 train -->
+    <section class="step" id="step-train">
+      <header><div class="num-badge">3</div><h2>Train heads on the cache</h2>
+        <span class="status" id="train-status">add at least 2 classes with images</span></header>
+      <div class="row">
+        <button class="btn primary" id="train-btn" disabled>Train ncm + ridge + logreg</button>
+      </div>
+      <div class="tablewrap" style="margin-top:12px">
+        <table id="train-table">
+          <thead><tr><th>head</th><th>what it is</th><th class="num">val acc</th><th class="num">fit time</th><th>selected</th></tr></thead>
+          <tbody><tr><td colspan="5" class="muted">no heads trained yet</td></tr></tbody>
+        </table>
+      </div>
+      <p class="note">Train as often as you like: the counter of backbone forward passes stays the same. This is the point of fmht.</p>
+    </section>
+
+    <!-- 4 try -->
+    <section class="step" id="step-try">
+      <header><div class="num-badge">4</div><h2>Try it</h2><span class="status" id="try-status"></span></header>
+      <div class="try">
+        <div>
+          <img class="preview" id="try-img" alt="">
+          <video class="cam" id="cam" playsinline muted></video>
+          <div class="row" style="margin-top:10px">
+            <label class="btn small">Upload image<input type="file" accept="image/*" id="try-file" hidden></label>
+            <button class="btn small" id="try-cam">Live webcam</button>
+            <button class="btn small" id="try-random" disabled>Random new shape</button>
+          </div>
+        </div>
+        <div>
+          <div class="bars" id="bars"><span class="muted">Train a head first.</span></div>
+          <p class="note" id="latency"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 export -->
+    <section class="step" id="step-export">
+      <header><div class="num-badge">5</div><h2>Take the head to Python</h2></header>
+      <div class="row">
+        <button class="btn" id="export-btn" disabled>Download head.safetensors + config.json</button>
+      </div>
+      <p class="note">The two files form an fmht run directory. Put them in one folder and use them with the full library:</p>
+<pre><code>pip install "foundation-model-head-training[hf] @ git+https://github.com/rsasaki0109/foundation-model-head-training"
+fmht predict my_head/ photo.jpg          # or in Python:
+python -c "import fmht; print(fmht.Predictor.load('my_head').predict(['photo.jpg'])['label'])"</code></pre>
+    </section>
+  </div>
+</main>
+
+<footer><div class="wrap">
+  fmht · Apache-2.0 · Model: <a href="https://huggingface.co/onnx-community/dinov2-small-ONNX">DINOv2-S (ONNX)</a> via
+  <a href="https://github.com/huggingface/transformers.js">transformers.js</a>. Everything runs locally in your browser.
+</div></footer>
+
+<script type="module" src="assets/demo.js"></script>
+</body>
+</html>

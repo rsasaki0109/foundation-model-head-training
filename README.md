@@ -2,7 +2,15 @@
 
 **Freeze a foundation model, cache its features once, and train task heads in seconds on a CPU.**
 
-[日本語の README はこちら](README.ja.md) · [Design notes and related work](docs/design.md)
+[![Live demo](https://img.shields.io/badge/demo-try%20in%20your%20browser-2f6fed)](https://rsasaki0109.github.io/foundation-model-head-training/demo.html)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb)
+
+[日本語の README はこちら](README.ja.md) · [Design notes and related work](docs/design.md) · [Project page](https://rsasaki0109.github.io/foundation-model-head-training/)
+
+> **Try it without installing anything:** the [browser demo](https://rsasaki0109.github.io/foundation-model-head-training/demo.html) runs frozen
+> DINOv2-S in your browser (ONNX Runtime Web). It caches features and trains ridge, NCM and
+> logistic-regression heads in milliseconds. The trained head downloads as an fmht run
+> directory that `fmht.Predictor.load()` opens directly.
 
 ```
  images ──► frozen DINOv2/v3 · JEPA · SigLIP 2 · CLIP · RADIO ──► feature store (once) ──► heads (seconds, many times)
@@ -60,6 +68,9 @@ Face Hub, so other people can skip the expensive step entirely.
 ## Install
 
 ```bash
+# until the first PyPI release, install from GitHub:
+pip install "foundation-model-head-training[hf] @ git+https://github.com/rsasaki0109/foundation-model-head-training"
+# once released on PyPI:
 pip install "foundation-model-head-training[hf]"          # + Hugging Face backbones
 pip install "foundation-model-head-training[all]"         # + timm, open_clip, datasets, onnx
 # CPU-only torch wheels are much smaller:

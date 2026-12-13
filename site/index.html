@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>fmht: train heads on frozen foundation models, on a CPU</title>
+  <meta name="description" content="Freeze DINO, JEPA or a VLM, extract features once, and train many heads on cached features on a cheap CPU. Classification, regression, segmentation and robot policies.">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<nav class="nav"><div class="wrap">
+  <a class="brand" href="./">fmht<span>.</span></a>
+  <div class="links">
+    <a href="demo.html">Live demo</a>
+    <a href="#quickstart">Quickstart</a>
+    <a href="#benchmarks">Benchmarks</a>
+    <a href="https://github.com/rsasaki0109/foundation-model-head-training">GitHub</a>
+  </div>
+</div></nav>
+
+<main class="wrap">
+  <header class="hero">
+    <div class="eyebrow">foundation-model-head-training · Apache-2.0</div>
+    <h1>No GPU? Freeze the foundation model and train the head.</h1>
+    <p class="lead">fmht runs a frozen backbone (DINOv2/v3, I-JEPA, V-JEPA 2, SigLIP 2, CLIP, RADIO) <b>once</b> over your data,
+      stores the features in a content-addressed cache, and trains as many heads as you like on top in seconds to minutes,
+      on an ordinary CPU. Image classification, multi-label, regression, segmentation and robot policies (LeRobot) use the same pipeline.</p>
+    <div class="cta">
+      <a class="btn primary" href="demo.html">Try it in your browser →</a>
+      <a class="btn" href="https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb">Open in Colab</a>
+      <a class="btn" href="https://github.com/rsasaki0109/foundation-model-head-training">GitHub</a>
+    </div>
+  </header>
+
+  <section>
+    <h2>One expensive pass, then everything is cheap</h2>
+    <p class="sub">The backbone forward pass is about 99% of the compute. fmht does it once, then keeps it.</p>
+    <div class="pipeline">
+      <div class="stage"><b>Data</b><small>folders, CSV, torchvision, HF datasets, LeRobot, robot episodes</small></div>
+      <div class="arrow">→</div>
+      <div class="stage hot"><b>Frozen backbone</b><small>runs once · resumable · shardable across machines</small><br><span class="tag">fmht extract</span></div>
+      <div class="arrow">→</div>
+      <div class="stage hot"><b>Feature store</b><small>fp16 / int8 memmaps · cached by hash · push / pull to the HF Hub</small><br><span class="tag">fmht store</span></div>
+      <div class="arrow">→</div>
+      <div class="stage"><b>Many heads</b><small>ridge, logreg, kNN, linear, MLP, attentive, dense, policy · parallel sweeps</small><br><span class="tag">fmht train</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Why it is useful</h2>
+    <div class="grid c3">
+      <div class="card"><h3>CPU first</h3><p>Closed-form ridge picks λ from one eigendecomposition. Full-batch L-BFGS logreg, and SGD heads that train a whole hyper-parameter grid in a single data pass.</p></div>
+      <div class="card"><h3>Features are artifacts</h3><p>The cache key covers the backbone, the extraction config and the dataset fingerprint. Reuse it across experiments, merge shards, or share it on the Hub.</p></div>
+      <div class="card"><h3>DINO, JEPA, VLMs</h3><p>Over 20 curated backbones plus any timm, open_clip or HF model. Multi-backbone fusion, plus zero-shot text initialisation for SigLIP / CLIP heads.</p></div>
+      <div class="card"><h3>Physical AI</h3><p>Behaviour cloning on frozen features: action chunking, frame history, LeRobot v3 / v2 datasets and a closed-loop <code>PolicyRunner</code>.</p></div>
+      <div class="card"><h3>Measured, not guessed</h3><p><code>fmht bench</code> reports accuracy, wall time, peak RAM and dollar cost. <code>fmht estimate</code> predicts how long your machine needs.</p></div>
+      <div class="card"><h3>Deploy small</h3><p>A head is a few KB of safetensors. Export it to ONNX, or run backbone and head anywhere with <code>fmht predict</code>.</p></div>
+    </div>
+  </section>
+
+  <section id="benchmarks">
+    <h2>Benchmarks on a 4-vCPU machine, no GPU</h2>
+    <p class="sub">CIFAR-10 with 5,000 training and 2,000 test images, DINOv2-S features (CLS + mean patch). Extraction runs once at 33 img/s, about 3.5 minutes in total. Everything below reuses that cache.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>head</th><th class="num">test acc</th><th class="num">fit time</th></tr></thead>
+      <tbody>
+        <tr><td>ncm (nearest class mean)</td><td class="num">94.9%</td><td class="num">&lt; 0.1 s</td></tr>
+        <tr><td>knn</td><td class="num">95.5%</td><td class="num">&lt; 0.1 s</td></tr>
+        <tr><td>ridge (closed form, λ path)</td><td class="num">95.8%</td><td class="num">0.09 s</td></tr>
+        <tr><td>logreg (L-BFGS, wd path)</td><td class="num">96.2%</td><td class="num">1.6 s</td></tr>
+        <tr><td>mlp</td><td class="num">96.5%</td><td class="num">seconds</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Zero-shot SigLIP 2-B scores 95.2% with no labels. On LeRobot PushT, an MLP chunk policy on frozen DINOv2 features cuts 16-step action error by about a third compared with repeating the current state.
+      Details are in the <a href="https://github.com/rsasaki0109/foundation-model-head-training#benchmarks">README</a>.</p>
+  </section>
+
+  <section id="quickstart">
+    <h2>Quickstart</h2>
+    <p class="sub">CPU-only torch is enough. <code>python examples/quickstart.py</code> runs fully offline on a synthetic dataset in about 30 s.</p>
+<pre><code>pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install "foundation-model-head-training[hf] @ git+https://github.com/rsasaki0109/foundation-model-head-training"
+
+fmht doctor                                             # hardware + tuning tips
+fmht estimate dinov2-s --images 100000                  # how long will extraction take here?
+fmht extract dinov2-s folder:data/pets --split train,val --out feats/pets
+fmht train --train feats/pets/train --val feats/pets/val --head logreg --out runs/pets
+fmht predict runs/pets cat.jpg</code></pre>
+<pre><code>import fmht
+train = fmht.extract("dinov2-s", "tv:CIFAR10", split="train")
+test  = fmht.extract("dinov2-s", "tv:CIFAR10", split="test")
+res = fmht.train(train, head="logreg", test_stores=test, out_dir="runs/c10")
+fmht.Predictor.load("runs/c10").predict(["img.jpg"])["label"]</code></pre>
+  </section>
+
+  <section>
+    <h2>The demo is the real format</h2>
+    <p class="sub">The <a href="demo.html">browser demo</a> runs DINOv2-S with ONNX Runtime Web and trains ridge, NCM and logistic-regression heads in JavaScript.
+      It then downloads <code>head.safetensors</code> + <code>config.json</code>, an fmht run directory that <code>fmht.Predictor.load()</code> opens directly.</p>
+    <a class="btn primary" href="demo.html">Open the demo →</a>
+  </section>
+</main>
+
+<footer><div class="wrap">fmht · Apache-2.0 · <a href="https://github.com/rsasaki0109/foundation-model-head-training">source on GitHub</a></div></footer>
+</body>
+</html>
