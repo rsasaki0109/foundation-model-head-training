@@ -176,8 +176,45 @@ uses 12 held-out episodes, and actions are in pixels:
 | DINOv2-S + `mlp` | 14.7 | **31.2** | 9 s |
 
 The visual features mainly help to predict *where the agent will go next* (chunk error
--24% compared with state only). These are offline numbers; closed-loop success in the
-PushT simulator was not measured.
+-24% compared with state only).
+
+**Closed loop in the PushT simulator.** This was measured with
+[`examples/pusht_closed_loop.py`](examples/pusht_closed_loop.py) under the Diffusion Policy
+protocol (gym-pusht). Heads were trained on all 206 demos with frozen DINOv2-S. Every policy
+starts from the same 50 initial states and runs at most 300 steps. Each step predicts a
+16-step chunk and executes the first *n* actions. The table shows average max coverage of
+the goal; raw numbers are in
+[`docs/benchmarks/pusht_closed_loop.json`](docs/benchmarks/pusht_closed_loop.json).
+
+| policy | execute 8 | execute 16 |
+|---|---|---|
+| stay still (no learning) | 0.081 | - |
+| `ridge` on state only | 0.096 | - |
+| DINOv2-S + `ridge` | 0.134 | 0.154 |
+| DINOv2-S + `mlp` | 0.137 | 0.151 |
+| DINOv2-S + `mlp`, 2-frame history | 0.114 | - |
+| DINOv2-S patch tokens + `ep` | 0.130 | - |
+| DINOv2-S + `flow` (noise-free path) | 0.142 | 0.302 |
+| DINOv2-S + `flow`, sampled | **0.267** | **0.335** |
+
+What this shows:
+
+- **No policy succeeds.** Success (coverage > 95%) was 0 / 50 for every policy. End-to-end
+  image policies reach about 0.7-0.9 average coverage on this task (Diffusion Policy, IBC,
+  LSTM-GMM), and the Diffusion Policy paper reports that *frozen* pretrained encoders fall
+  well short of fine-tuned ones here. A frozen global embedding of a 96×96 render does not
+  pin down the T's pose precisely enough for contact-rich pushing.
+- **The demonstrations are multimodal.** Regression heads average the ways around the T, so
+  they hesitate in front of it. The flow head's sampled chunks commit to one way and reach
+  2.0-2.2× the coverage of regression heads with the same features.
+- **Commitment matters.** Executing more of each sampled chunk helps: flow coverage was
+  0.158, 0.267 and 0.335 for 4, 8 and 16 executed steps.
+- **Offline error does not predict control.** Chunk MAE ranks `mlp` ≈ `flow` ≫ `ridge`; in
+  closed loop the order is `flow` ≫ `mlp` ≈ `ridge`.
+
+For tasks like PushT, use cached frozen features for fast iteration and as a baseline.
+Expect to need fine-tuning (roadmap: LoRA stage 2) or richer spatial features for real
+success.
 
 Measured with [`examples/robot_reach_policy.py`](examples/robot_reach_policy.py)
 (100 toy demos, frozen DINOv2-S, 4 vCPUs). A `ridge` policy fits in **0.1 s**. In closed
