@@ -194,7 +194,7 @@ def rollout(runner, env: Reach3D, seed: int, target: int | None = None, record: 
     torch.manual_seed(seed)
     runner.reset()
     frames, dists = [], []
-    for _ in range(STEPS + 10):
+    for _ in range(2 * STEPS):  # policies move more cautiously than the expert
         if record:
             frames.append(env.render(record))
             dists.append(env.distance())
