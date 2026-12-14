@@ -187,6 +187,36 @@ def make_demos(root: str, episodes: int, seed: int = 0, dart: float = 0.04) -> N
             print(f"episode {e}: final distance {env.distance():.3f}", flush=True)
 
 
+def dagger(run_dir: str, root: str, episodes: int, seed: int, execute: int = 8) -> None:
+    """DAgger: the current policy drives, the expert labels every state the policy visits."""
+    import torch
+
+    from fmht.predict import PolicyRunner, Predictor
+
+    out = Path(root)
+    out.mkdir(parents=True, exist_ok=True)
+    env = Reach3D()
+    runner = PolicyRunner(Predictor.load(run_dir), execute=execute)
+    touched = 0
+    for e in range(episodes):
+        obs = env.reset(seed + e)
+        torch.manual_seed(seed + e)
+        runner.reset()
+        goal = env.ik(env.d.mocap_pos[env.target] + np.array([0, 0, 0.03]))
+        imgs, acts, states = [], [], []
+        for _ in range(2 * STEPS):
+            imgs.append(obs["image"])
+            states.append(obs["state"])
+            acts.append(expert_action(env, goal).astype(np.float32))
+            obs = env.step(np.asarray(runner.act(obs["image"], state=obs["state"], task=env.instruction)))
+            if env.distance() < TOUCH:
+                touched += 1
+                break
+        np.savez_compressed(out / f"episode_{seed + e:05d}.npz", images=np.stack(imgs), actions=np.stack(acts),
+                            state=np.stack(states), task=np.array(env.instruction))
+    print(f"{episodes} DAgger episodes -> {root} (policy touched the goal in {touched})")
+
+
 def rollout(runner, env: Reach3D, seed: int, target: int | None = None, record: int = 0):
     import torch
 
@@ -304,6 +334,12 @@ def main() -> None:
     a.add_argument("--episodes", type=int, default=200)
     a.add_argument("--seed", type=int, default=0)
     a.add_argument("--dart", type=float, default=0.04, help="std of the joint noise executed (not labelled)")
+    g = sub.add_parser("dagger", help="roll out a policy, label its states with the expert")
+    g.add_argument("run_dir")
+    g.add_argument("root")
+    g.add_argument("--episodes", type=int, default=150)
+    g.add_argument("--seed", type=int, default=50_000)
+    g.add_argument("--execute", type=int, default=8)
     b = sub.add_parser("eval")
     b.add_argument("store")
     b.add_argument("--policies", default="ridge,mlp")
@@ -322,6 +358,7 @@ def main() -> None:
     c.add_argument("--out", default="hero.gif")
     args = ap.parse_args()
     {"demos": lambda: make_demos(args.root, args.episodes, args.seed, args.dart), "eval": lambda: evaluate(args),
+     "dagger": lambda: dagger(args.run_dir, args.root, args.episodes, args.seed, args.execute),
      "hero": lambda: hero(args)}[args.cmd]()
 
 

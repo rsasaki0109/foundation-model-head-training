@@ -281,7 +281,16 @@ def merge_stores(paths: list[str | Path], out: str | Path) -> FeatureStore:
         targets=None if tspec is None else (tuple(tspec["shape"]), tspec["dtype"]),
         extras={k: (tuple(v["shape"]), v["dtype"]) for k, v in ref.extras.items()},
     )
-    off = 0
+    # episode stores: keep episodes distinct and instructions consistent across the parts
+    all_tasks: list[str] = []
+    for st in stores:
+        for t in st.meta.get("dataset", {}).get("meta", {}).get("tasks") or []:
+            if str(t) not in all_tasks:
+                all_tasks.append(str(t))
+    if all_tasks:
+        ds = merged.meta.setdefault("dataset", {})
+        ds["meta"] = {**ds.get("meta", {}), "tasks": all_tasks}  # written by the final flush
+    off, ep_off = 0, 0
     keys: list[str] = []
     for st in stores:
         for name in ref.fields:
@@ -292,7 +301,16 @@ def merge_stores(paths: list[str | Path], out: str | Path) -> FeatureStore:
         if tspec is not None:
             merged._memmap("targets.npy", "r+")[off : off + st.n] = st.targets()
         for name in ref.extras:
-            merged._memmap(f"extras/{name}.npy", "r+")[off : off + st.n] = st.extra(name)
+            v = np.asarray(st.extra(name))
+            if name == "episode_index":
+                v = v + ep_off
+            elif name == "task_index" and all_tasks:
+                own = [str(t) for t in st.meta.get("dataset", {}).get("meta", {}).get("tasks") or []]
+                lut = np.array([all_tasks.index(t) for t in own] or [0])
+                v = lut[v.astype(np.int64)].astype(v.dtype)
+            merged._memmap(f"extras/{name}.npy", "r+")[off : off + st.n] = v
+        if "episode_index" in ref.extras and st.n:
+            ep_off += int(np.max(st.extra("episode_index"))) + 1
         keys += st.keys()
         off += st.n
     (merged.path / "keys.txt").write_text("".join(k + "\n" for k in keys))

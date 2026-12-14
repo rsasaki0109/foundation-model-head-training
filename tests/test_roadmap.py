@@ -269,3 +269,20 @@ def test_spatial_softmax_keypoint_heads(tmp_path):
         assert np.isfinite(res.metrics["val_mae"])
         assert Predictor.load(tmp_path / head, device="cpu").head.kp.k == 8
     assert res.metrics["val_mae"] < 0.2
+
+
+def test_merge_episode_stores_keeps_episodes_and_tasks_apart(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    make_reach_episodes(a, n_episodes=4, steps=5, goals=2, seed=0)
+    make_reach_episodes(b, n_episodes=4, steps=5, goals=2, seed=1)
+    sa = fmht.extract("toy-vit", f"episodes:{a}", tmp_path / "sa", **KW)
+    sb = fmht.extract("toy-vit", f"episodes:{b}", tmp_path / "sb", **KW)
+    m = fmht.store.merge_stores([sa.path, sb.path], tmp_path / "m")
+    ep = np.asarray(m.extra("episode_index"))
+    assert len(np.unique(ep)) == len(np.unique(sa.extra("episode_index"))) + len(np.unique(sb.extra("episode_index")))
+    tasks = m.meta["dataset"]["meta"]["tasks"]
+    for st, off in ((sa, 0), (sb, sa.n)):
+        own = st.meta["dataset"]["meta"]["tasks"]
+        ti = np.asarray(st.extra("task_index"))
+        got = np.asarray(m.extra("task_index"))[off : off + st.n]
+        assert [tasks[i] for i in got] == [own[i] for i in ti]
