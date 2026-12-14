@@ -11,7 +11,7 @@
 <p align="center"><sub>Closed loop in MuJoCo. A small MLP head on frozen DINOv2-S features, trained on CPU, reads the
 camera image, its joint angles and the instruction. Each row is one unseen scene: the image is the same,
 and the instruction picks the goal. These are 2 of 10 scenes, kept because all three instructions
-succeed. Over 50 unseen scenes the policy succeeds in 58% (<a href="#3-d-simulation-mujoco">numbers</a>,
+succeed. Over 50 unseen scenes the policy succeeds in 58% (64% of 150 with LoRA stage 2) (<a href="#3-d-simulation-mujoco">numbers</a>,
 <a href="examples/mujoco_reach3d.py">script</a>).</sub></p>
 
 [日本語の README はこちら](README.ja.md) · [Design notes and related work](docs/design.md) · [Project page](https://rsasaki0109.github.io/foundation-model-head-training/)
@@ -334,7 +334,14 @@ angles and the instruction. Results over 50 unseen scenes, with frozen DINOv2-S 
 | 200 | `ridge` (instruction-crossed) | 52% | 0.144 m |
 | 200 | `mlp` / `flow` on 32 spatial-softmax keypoints | 16% / 28% | 0.35 / 0.29 m |
 | 800 | `ridge` (fit 5 s) | 50% | 0.141 m |
-| 800 | `mlp` on cls + mean (fit 106 s) | **58%** | 0.132 m |
+| 800 | `mlp` on cls + mean (fit 106 s) | 58% | 0.132 m |
+| 800 | same + LoRA stage 2 on blocks 4-11 (3 epochs, 2.1 h; every epoch) | **62%** | 0.111 m |
+
+On 150 unseen scenes, stage 2 took the `mlp` policy from 58% to **64%** success, and the
+final distance from 0.143 m to 0.120 m. Every epoch gave the same direction, but with 150
+scenes the gap is only about one standard error: a small, consistent gain, not a step change.
+Offline validation error barely moved (action MAE 0.042 to 0.041). The layer-3 token cache is
+7.5 GB for 40k frames, so it was read memory-mapped (`--memmap`).
 
 Almost every failure goes toward the right ball and stops short of it; wrong-ball failures are
 rare. The keypoint heads had the lowest offline error and the worst closed-loop success,

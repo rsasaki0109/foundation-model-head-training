@@ -56,5 +56,38 @@
  },
  "aloha_transfer_cube_attempt": {
   "note": "gym-aloha AlohaTransferCube, 50 scripted demos, flow head on 32 spatial-softmax keypoints: max reward 0 (no touch) on every seed tried, at 224 px (3 seeds) and 448 px (2 seeds); the cube is a few pixels wide in the top camera. Not pursued further."
+ },
+ "800_demos_lora_stage2": {
+  "note": "LoRA r8 on DINOv2-S blocks 4-11 from cached layer-3 tokens (7.5 GB, memory-mapped), initialised from the 800-demo mlp head; 3 epochs, 2.1 h on 4 vCPU; execute 8",
+  "epoch1_50_scenes": {
+   "success_rate": 0.62,
+   "mean_final_distance": 0.11220155425014458,
+   "fit_s": 0.0,
+   "eval_s": 216.851215839386
+  },
+  "epoch2_50_scenes": {
+   "success_rate": 0.62,
+   "mean_final_distance": 0.1121184165650359,
+   "fit_s": 0.0,
+   "eval_s": 217.23034811019897
+  },
+  "epoch3_50_scenes": {
+   "success_rate": 0.62,
+   "mean_final_distance": 0.11069825040403831,
+   "fit_s": 0.0,
+   "eval_s": 211.2937262058258
+  },
+  "base_150_scenes": {
+   "success_rate": 0.58,
+   "mean_final_distance": 0.14343828922525723,
+   "fit_s": 0.0,
+   "eval_s": 644.0487456321716
+  },
+  "epoch3_150_scenes": {
+   "success_rate": 0.64,
+   "mean_final_distance": 0.12009900817028347,
+   "fit_s": 0.0,
+   "eval_s": 608.7388904094696
+  }
  }
 }
