@@ -201,8 +201,16 @@ the goal; raw numbers are in
 | 16×16 patch tokens (PCA 64) + 32 spatial-softmax keypoints + `flow` | - | **0.424** (2 / 50 succeed) |
 | same + LoRA stage 2 on blocks 8-11 (`fmht finetune`, 2 epochs) | - | 0.418 (1 / 50) |
 | same + LoRA stage 2 on blocks 8-11, 6 epochs, sampled (range over epochs 2-6) | - | 0.43-0.53 |
-| same + LoRA stage 2 on blocks **4-11**, 3 epochs | - | **0.553** (6 / 50 succeed) |
-| same + LoRA stage 2 on blocks **4-11**, 3 epochs, sampled | - | **0.591** (1 / 50) |
+| same + LoRA stage 2 on blocks **4-11**, 8 epochs, sampled (range over epochs 3-7) | - | 0.55-0.61 (up to 5 / 50) |
+
+The best checkpoints were picked on these 50 initial states, so the table is optimistic. On
+150 initial states (seeds 0-149):
+
+| policy (execute 16) | avg max coverage | success |
+|---|---|---|
+| keypoints + `flow`, frozen | 0.385 | 5 / 150 |
+| keypoints + `flow`, frozen, sampled | 0.431 | 3 / 150 |
+| keypoints + `flow` + LoRA on blocks 4-11 (epoch 5 of 8), sampled | **0.527** | **10 / 150** |
 
 What this shows:
 
@@ -221,15 +229,15 @@ What this shows:
 - **Commitment matters.** Executing more of each sampled chunk helps: flow coverage was
   0.158, 0.267 and 0.335 for 4, 8 and 16 executed steps.
 - **LoRA stage 2 helps once it adapts enough of the backbone.** Two epochs on blocks 8-11
-  left coverage at 0.42. Six epochs on blocks 8-11 lifted sampled coverage to 0.43-0.53
-  across checkpoints, against 0.394 frozen. Adapting blocks 4-11, from cached layer-3
-  tokens, for three epochs (75 min on 4 vCPUs) gave the best result: 0.553 coverage with 6 / 50
-  successes, and 0.591 coverage with sampling. With 50 episodes, single numbers move by about
-  ±0.05, so compare the ranges rather than single checkpoints.
-- **Pick checkpoints in closed loop.** Validation flow loss stopped improving after epoch 2-3
-  while control kept changing; the best blocks 4-11 checkpoint (epoch 3) was not the one with
-  the lowest validation loss (epoch 2). `finetune(..., save_epochs=True)` writes every epoch
-  as a run directory for that reason.
+  changed nothing. Adapting blocks 4-11, from cached layer-3 tokens, lifted sampled coverage
+  from 0.43 to 0.53 and tripled the successes on 150 initial states (3 to 10 / 150). The run
+  took 8 epochs, 3.4 h on 4 vCPUs; the gain was there by epoch 3, about 75 min. That is a
+  real gain, but it is still far from end-to-end policies (0.7-0.9).
+- **Pick checkpoints in closed loop, and confirm on fresh seeds.** The validation flow loss
+  was lowest at epoch 3 and then rose, but chunk MAE kept falling and control peaked at
+  epochs 4-6. `finetune(..., save_epochs=True)` / `--save-epochs` writes every epoch as a run
+  directory for that reason. Picking the best of many checkpoints on 50 episodes overstates
+  the result: 0.61 there became 0.53 on 150 episodes.
 - **Offline error does not predict control.** Chunk MAE ranks `mlp` ≈ `flow` ≫ `ridge`; in
   closed loop the order is `flow` ≫ `mlp` ≈ `ridge`.
 

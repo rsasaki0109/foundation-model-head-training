@@ -374,5 +374,32 @@
     "avg_max_coverage": 0.529901110175711
    }
   }
+ },
+ "confirm_150_episodes_execute_16": {
+  "note": "seeds 0-149; LoRA = blocks 4-11, 8-epoch run, epoch 5 (picked on seeds 0-49)",
+  "flow-kp-lora-sample": {
+   "success_rate": 0.06666666666666667,
+   "avg_max_coverage": 0.5273845921494933,
+   "val_action_mae": null,
+   "val_chunk_mae": null,
+   "fit_s": 0.0,
+   "eval_s": 266.13645029067993
+  },
+  "flow-kp-sample": {
+   "success_rate": 0.02,
+   "avg_max_coverage": 0.4305936278795654,
+   "val_action_mae": 11.166967391967773,
+   "val_chunk_mae": 24.932132720947266,
+   "fit_s": 0.0,
+   "eval_s": 277.4841740131378
+  },
+  "flow-kp": {
+   "success_rate": 0.03333333333333333,
+   "avg_max_coverage": 0.38511780102176585,
+   "val_action_mae": 11.166967391967773,
+   "val_chunk_mae": 24.932132720947266,
+   "fit_s": 0.0,
+   "eval_s": 265.65636372566223
+  }
  }
 }
