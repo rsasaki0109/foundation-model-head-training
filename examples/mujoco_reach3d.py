@@ -181,7 +181,7 @@ def make_demos(root: str, episodes: int, seed: int = 0, dart: float = 0.04) -> N
             states.append(obs["state"])
             acts.append(a.astype(np.float32))
             obs = env.step(a + rng.normal(0, dart, 3))  # DART: label clean, execute noisy
-        np.savez_compressed(out / f"episode_{e:04d}.npz", images=np.stack(imgs), actions=np.stack(acts),
+        np.savez_compressed(out / f"episode_{seed + e:05d}.npz", images=np.stack(imgs), actions=np.stack(acts),
                             state=np.stack(states), task=np.array(env.instruction))
         if e % 20 == 0:
             print(f"episode {e}: final distance {env.distance():.3f}", flush=True)
@@ -294,6 +294,7 @@ def main() -> None:
     a.add_argument("root")
     a.add_argument("--episodes", type=int, default=200)
     a.add_argument("--seed", type=int, default=0)
+    a.add_argument("--dart", type=float, default=0.04, help="std of the joint noise executed (not labelled)")
     b = sub.add_parser("eval")
     b.add_argument("store")
     b.add_argument("--policies", default="ridge,mlp")
@@ -310,7 +311,7 @@ def main() -> None:
     c.add_argument("--subtitle", default="MuJoCo, closed loop, unseen scenes: same image, the instruction decides")
     c.add_argument("--out", default="hero.gif")
     args = ap.parse_args()
-    {"demos": lambda: make_demos(args.root, args.episodes, args.seed), "eval": lambda: evaluate(args),
+    {"demos": lambda: make_demos(args.root, args.episodes, args.seed, args.dart), "eval": lambda: evaluate(args),
      "hero": lambda: hero(args)}[args.cmd]()
 
 
