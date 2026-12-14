@@ -1,0 +1,60 @@
+{
+ "protocol": {
+  "env": "examples/mujoco_reach3d.py: 3-joint arm, 3 balls (red/green/blue) at random positions, instruction names one",
+  "success": "fingertip within 4.5 cm of the named ball within 100 control steps (demos take 50)",
+  "eval_scenes": "50 unseen scenes (seeds 100000-100049), random instruction",
+  "features": "frozen DINOv2-S 224 px, cls+mean (+4x4 patch grid where noted)",
+  "machine": "4 vCPU, no GPU"
+ },
+ "200_demos_dart0.04_execute4": {
+  "ridge": {
+   "success_rate": 0.44,
+   "mean_final_distance": 0.1812562008234998,
+   "fit_s": 0.0,
+   "eval_s": 286.9063832759857
+  },
+  "mlp-kp": {
+   "success_rate": 0.16,
+   "mean_final_distance": 0.3484874704094289,
+   "fit_s": 774.179,
+   "eval_s": 324.87618374824524
+  },
+  "flow-kp": {
+   "success_rate": 0.28,
+   "mean_final_distance": 0.2932186627785817,
+   "fit_s": 1012.672,
+   "eval_s": 295.64688205718994
+  }
+ },
+ "200_demos_dart0.04_execute8": {
+  "ridge": {
+   "success_rate": 0.52,
+   "mean_final_distance": 0.14387220970549255,
+   "fit_s": 0.0,
+   "eval_s": 574.1173992156982
+  }
+ },
+ "800_demos_execute8": {
+  "ridge": {
+   "success_rate": 0.5,
+   "mean_final_distance": 0.1413527185526969,
+   "fit_s": 5.044,
+   "eval_s": 211.854834318161
+  },
+  "mlp": {
+   "success_rate": 0.58,
+   "mean_final_distance": 0.13247919432668365,
+   "fit_s": 105.96,
+   "eval_s": 193.2377896308899
+  },
+  "mlp-patch": {
+   "success_rate": 0.36,
+   "mean_final_distance": 0.20835681033600278,
+   "fit_s": 365.224,
+   "eval_s": 247.10033106803894
+  }
+ },
+ "aloha_transfer_cube_attempt": {
+  "note": "gym-aloha AlohaTransferCube, 50 scripted demos, flow head on 32 spatial-softmax keypoints: max reward 0 (no touch) on every seed tried, at 224 px (3 seeds) and 448 px (2 seeds); the cube is a few pixels wide in the top camera. Not pursued further."
+ }
+}

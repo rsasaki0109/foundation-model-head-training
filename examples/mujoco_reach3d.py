@@ -253,14 +253,22 @@ def hero(args: argparse.Namespace) -> None:
     env = Reach3D()
     runner = PolicyRunner(Predictor.load(args.run_dir), execute=args.execute)
     tile, cols, rows = args.tile, 3, 2
-    clips = []
-    seed = 200_000
-    # one scene, three instructions; then a second scene: the same image, different goals
-    for k in range(cols * rows):
-        sd, tgt = seed + k // 3, k % 3
-        dist, frames, dists = rollout(runner, env, sd, tgt, record=tile)
-        print(f"scene {sd} target {env.names[tgt]}: final distance {dist:.3f}", flush=True)
-        clips.append((env.instruction, frames, dists))
+    clips, tried = [], 0
+    # one scene per row, all three instructions: the same image, the instruction picks the goal.
+    # Scenes are *selected* (all three succeed); report the policy's success rate next to the GIF.
+    for sd in range(200_000, 200_000 + args.max_scenes):
+        row = []
+        for tgt in range(3):
+            dist, frames, dists = rollout(runner, env, sd, tgt, record=tile)
+            row.append((env.instruction, frames, dists))
+        tried += 1
+        ok = [c[2][-1] < TOUCH for c in row]
+        print(f"scene {sd}: {ok}", flush=True)
+        if all(ok):
+            clips += row
+        if len(clips) == cols * rows:
+            break
+    print(f"{len(clips) // 3} of {tried} scenes kept")
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 15)
     f_title = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 18)
     f_sub = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
@@ -308,6 +316,7 @@ def main() -> None:
     c.add_argument("--execute", type=int, default=4)
     c.add_argument("--tile", type=int, default=256)
     c.add_argument("--fps", type=int, default=12)
+    c.add_argument("--max-scenes", type=int, default=40)
     c.add_argument("--title", default="Frozen DINOv2-S + language-conditioned policy head, trained on CPU")
     c.add_argument("--subtitle", default="MuJoCo, closed loop, unseen scenes: same image, the instruction decides")
     c.add_argument("--out", default="hero.gif")

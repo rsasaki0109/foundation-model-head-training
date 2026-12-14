@@ -6,12 +6,13 @@
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb)
 
 <p align="center">
-  <img src="docs/assets/hero.gif" width="696" alt="PushT closed-loop rollouts of a policy on frozen DINOv2-S features with LoRA stage 2">
+  <img src="docs/assets/hero.gif" width="792" alt="A MuJoCo arm touching the ball named in each instruction, driven by a policy head on frozen DINOv2-S features">
 </p>
-<p align="center"><sub>PushT in closed loop: a flow-matching policy on DINOv2-S keypoints with LoRA on the top 8
-blocks, trained on 4 CPU cores. These are the 6 best of 80 initial states; on 150 initial states
-it averages 0.53 coverage with 10 successes (<a href="#lerobot-datasets">numbers</a>,
-<a href="examples/pusht_hero.py">script</a>).</sub></p>
+<p align="center"><sub>Closed loop in MuJoCo. A small MLP head on frozen DINOv2-S features, trained on CPU, reads the
+camera image, its joint angles and the instruction. Each row is one unseen scene: the image is the same,
+and the instruction picks the goal. These are 2 of 10 scenes, kept because all three instructions
+succeed. Over 50 unseen scenes the policy succeeds in 58% (<a href="#3-d-simulation-mujoco">numbers</a>,
+<a href="examples/mujoco_reach3d.py">script</a>).</sub></p>
 
 [日本語の README はこちら](README.ja.md) · [Design notes and related work](docs/design.md) · [Project page](https://rsasaki0109.github.io/foundation-model-head-training/)
 
@@ -186,6 +187,9 @@ uses 12 held-out episodes, and actions are in pixels:
 The visual features mainly help to predict *where the agent will go next* (chunk error
 -24% compared with state only).
 
+<p align="center"><img src="docs/assets/pusht.gif" width="560" alt="PushT closed-loop rollouts"><br>
+<sub>6 best of 80 PushT initial states; averages are in the tables below.</sub></p>
+
 **Closed loop in the PushT simulator.** This was measured with
 [`examples/pusht_closed_loop.py`](examples/pusht_closed_loop.py) under the Diffusion Policy
 protocol (gym-pusht). Heads were trained on all 206 demos with frozen DINOv2-S. Every policy
@@ -316,6 +320,31 @@ trials:
 |---|---|---|---|---|
 | without instruction | 0.278 | 3 / 12 | 3 / 12 | 0.1 s |
 | with instruction | **0.086** | **7 / 12** | 0 / 12 | 0.7 s |
+
+### 3-D simulation (MuJoCo)
+
+[`examples/mujoco_reach3d.py`](examples/mujoco_reach3d.py) is a small 3-D task with language
+conditioning. A 3-joint arm faces a red, a green and a blue ball at random places, and the
+instruction names one of them. A scripted expert (IK and a speed-limited joint controller, with
+DART noise) records the demonstrations. The policy sees the 224-px camera image, its joint
+angles and the instruction. Results over 50 unseen scenes, with frozen DINOv2-S on 4 vCPUs:
+
+| demos | head | success | mean final distance |
+|---|---|---|---|
+| 200 | `ridge` (instruction-crossed) | 52% | 0.144 m |
+| 200 | `mlp` / `flow` on 32 spatial-softmax keypoints | 16% / 28% | 0.35 / 0.29 m |
+| 800 | `ridge` (fit 5 s) | 50% | 0.141 m |
+| 800 | `mlp` on cls + mean (fit 106 s) | **58%** | 0.132 m |
+
+Almost every failure goes toward the right ball and stops short of it; wrong-ball failures are
+rare. The keypoint heads had the lowest offline error and the worst closed-loop success,
+which is compounding error rather than missing information. Executing 8 of the 8 predicted
+steps worked better than replanning every 4.
+
+We also tried the bimanual ALOHA cube transfer (`gym-aloha`, 50 scripted demos). Frozen
+features got no reward at all: the cube is only a few pixels wide in the top camera, at
+224 px and at 448 px. That task needs end-to-end or at least stage-2 training.
+[`examples/aloha_closed_loop.py`](examples/aloha_closed_loop.py) is kept as a starting point.
 
 ### Multimodal actions: flow-matching head
 

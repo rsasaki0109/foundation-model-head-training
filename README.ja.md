@@ -6,10 +6,11 @@
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb)
 
 <p align="center">
-  <img src="docs/assets/hero.gif" width="696" alt="凍結 DINOv2-S 特徴量 + LoRA 段階 2 の方策による PushT 閉ループ実行">
+  <img src="docs/assets/hero.gif" width="792" alt="凍結 DINOv2-S 特徴量のヘッドで、指示されたボールに触れる MuJoCo のアーム">
 </p>
-<p align="center"><sub>PushT の閉ループ実行。DINOv2-S のキーポイントに flow matching 方策を載せ、上位 8 ブロックを LoRA で学習しました（4 CPU コア）。
-80 個の初期状態のうち上位 6 個を表示しています。150 個の初期状態での平均はカバレッジ 0.53、成功 10 回です（<a href="#pusht-シミュレータでの閉ループ評価">数値</a>、<a href="examples/pusht_hero.py">スクリプト</a>）。</sub></p>
+<p align="center"><sub>MuJoCo での閉ループ実行。凍結 DINOv2-S の特徴量に小さな MLP ヘッドを載せ、CPU で学習しました。入力はカメラ画像・関節角・指示文です。
+各行は学習に使っていない 1 つのシーンで、画像は同じでも指示によって目標が変わります。3 つの指示がすべて成功したシーンを 10 個中 2 個選んで表示しています。
+50 個の未見シーンでの成功率は 58% です（<a href="#3d-シミュレーションmujoco">数値</a>、<a href="examples/mujoco_reach3d.py">スクリプト</a>）。</sub></p>
 
 [English README](README.md) · [設計・関連研究](docs/design.md) · [プロジェクトページ](https://rsasaki0109.github.io/foundation-model-head-training/)
 
@@ -161,6 +162,21 @@ fmht predict runs/pusht/flow-kp-lora frame.png    # LoRA はバックボーン�
 ```
 
 出力は普通の run ディレクトリです。読み込み時に LoRA を重みへ合成するので、`Predictor`・`PolicyRunner`・`fmht export --full` はそのまま使え、推論も遅くなりません。エポック 0（出発点のヘッド）も含めて最良のエポックを残します。
+
+### 3D シミュレーション（MuJoCo）
+
+[`examples/mujoco_reach3d.py`](examples/mujoco_reach3d.py) は言語条件付きの小さな 3D タスクです。3 関節のアームの前に赤・緑・青のボールがランダムに置かれ、指示文がそのうち 1 つを指定します。デモはスクリプトのエキスパート（IK と速度制限付き関節制御、DART ノイズ付き）で作ります。方策の入力は 224 px のカメラ画像・関節角・指示文です。50 個の未見シーンでの結果（凍結 DINOv2-S、4 vCPU）:
+
+| デモ数 | ヘッド | 成功率 | 最終距離の平均 |
+|---|---|---|---|
+| 200 | `ridge`（指示との交差項あり） | 52% | 0.144 m |
+| 200 | spatial softmax 32 点 + `mlp` / `flow` | 16% / 28% | 0.35 / 0.29 m |
+| 800 | `ridge`（学習 5 秒） | 50% | 0.141 m |
+| 800 | cls + mean の `mlp`（学習 106 秒） | **58%** | 0.132 m |
+
+失敗のほとんどは正しいボールに向かって手前で止まるもので、別のボールに行く失敗はまれです。キーポイントのヘッドはオフライン誤差が最小なのに閉ループでは最悪で、情報不足ではなく誤差の蓄積が原因です。
+
+両腕の ALOHA キューブ受け渡し（`gym-aloha`、スクリプトのデモ 50 本）も試しましたが、凍結特徴量では報酬 0 でした。上からのカメラではキューブが数ピクセルしかなく、224 px でも 448 px でも位置を捉えられません。end-to-end か段階 2 の学習が必要です。[`examples/aloha_closed_loop.py`](examples/aloha_closed_loop.py) は出発点として残してあります。
 
 ### 言語条件付き方策
 
