@@ -494,12 +494,14 @@ def finetune(
     val_fraction: float = typer.Option(0.1),
     seed: int = typer.Option(0),
     save_epochs: bool = typer.Option(False, help="also write every epoch to <out>/epoch<N> (pick in closed loop)"),
+    memmap: bool = typer.Option(False, help="read tokens from disk instead of loading them into RAM"),
 ) -> None:
     """Stage 2: LoRA-fine-tune the blocks above the cached layer together with a trained head."""
     from .finetune import finetune as _finetune
 
     m = _finetune(run_dir, store, out, val_store=val_store, rank=rank, alpha=alpha, epochs=epochs, lr=lr,
-                  head_lr=head_lr, batch_size=batch_size, val_fraction=val_fraction, seed=seed, save_epochs=save_epochs)
+                  head_lr=head_lr, batch_size=batch_size, val_fraction=val_fraction, seed=seed, save_epochs=save_epochs,
+                  in_memory=False if memmap else "auto")
     t = Table("metric", "before", "after")
     for k, v in m["before"].items():
         t.add_row(k, f"{v:.4f}", f"{m['after'][k]:.4f}")

@@ -63,7 +63,8 @@ class FeatureData:
             itemsize = 1 if info["dtype"] == "int8" else (4 if info["dtype"] == "float32" else 2)
             sel_bytes += self.views * len(self.indices) * int(np.prod(info["shape"])) * itemsize
         if in_memory == "auto":
-            in_memory = sel_bytes < 0.5 * _available_ram_bytes()
+            # loading peaks at about twice the data (fancy-indexed copy + tensor), keep headroom
+            in_memory = sel_bytes < 0.25 * _available_ram_bytes()
         self.in_memory = bool(in_memory)
         self.bytes = sel_bytes
         self._ram: dict[str, tuple[Any, Any]] = {}

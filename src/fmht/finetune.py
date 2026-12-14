@@ -167,12 +167,15 @@ def finetune(
     num_threads: int | None = None,
     progress: bool = True,
     save_epochs: bool = False,
+    in_memory: bool | str = "auto",
 ) -> dict[str, Any]:
     """LoRA-fine-tune the blocks above the cached layer together with the head of ``run_dir``.
 
     Returns the metrics before fine-tuning and of the best epoch; writes a run directory.
     With ``save_epochs`` every evaluated epoch is also written as a complete run directory
     ``<out_dir>/epoch<N>`` (offline validation loss does not always predict closed-loop control).
+    Token stores are large (about 200 KB per frame for a ViT-S): ``in_memory=False`` reads them
+    from the memory-mapped store instead of loading them into RAM.
     """
     from safetensors.torch import save_file
 
@@ -216,12 +219,12 @@ def finetune(
     if "task_onehot" in head.inputs:
         extra_fields.append("task_index")
     if vst is not None:
-        tr = FeatureData(st, [tok_name], None, "auto", extra_fields, 0, tasks)
-        va = FeatureData(vst, [tok_name], None, "auto", extra_fields, 0, tasks)
+        tr = FeatureData(st, [tok_name], None, in_memory, extra_fields, 0, tasks)
+        va = FeatureData(vst, [tok_name], None, in_memory, extra_fields, 0, tasks)
     else:
         tr_idx, va_idx = split_indices(st, val_fraction, seed)
-        tr = FeatureData(st, [tok_name], tr_idx, "auto", extra_fields, 0, tasks)
-        va = FeatureData(st, [tok_name], va_idx, "auto", extra_fields, 0, tasks)
+        tr = FeatureData(st, [tok_name], tr_idx, in_memory, extra_fields, 0, tasks)
+        va = FeatureData(st, [tok_name], va_idx, in_memory, extra_fields, 0, tasks)
     y_tr = task.encode_targets(tr.targets())
     y_va = task.encode_targets(va.targets())
 
