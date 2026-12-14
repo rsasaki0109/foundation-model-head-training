@@ -5,6 +5,12 @@
 [![Live demo](https://img.shields.io/badge/demo-ブラウザで試す-2f6fed)](https://rsasaki0109.github.io/foundation-model-head-training/demo.html)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb)
 
+<p align="center">
+  <img src="docs/assets/hero.gif" width="696" alt="凍結 DINOv2-S 特徴量 + LoRA 段階 2 の方策による PushT 閉ループ実行">
+</p>
+<p align="center"><sub>PushT の閉ループ実行。DINOv2-S のキーポイントに flow matching 方策を載せ、上位 8 ブロックを LoRA で学習しました（4 CPU コア）。
+80 個の初期状態のうち上位 6 個を表示しています。150 個の初期状態での平均はカバレッジ 0.53、成功 10 回です（<a href="#pusht-シミュレータでの閉ループ評価">数値</a>、<a href="examples/pusht_hero.py">スクリプト</a>）。</sub></p>
+
 [English README](README.md) · [設計・関連研究](docs/design.md) · [プロジェクトページ](https://rsasaki0109.github.io/foundation-model-head-training/)
 
 > **インストール不要で試せます。**

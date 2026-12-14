@@ -5,6 +5,14 @@
 [![Live demo](https://img.shields.io/badge/demo-try%20in%20your%20browser-2f6fed)](https://rsasaki0109.github.io/foundation-model-head-training/demo.html)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb)
 
+<p align="center">
+  <img src="docs/assets/hero.gif" width="696" alt="PushT closed-loop rollouts of a policy on frozen DINOv2-S features with LoRA stage 2">
+</p>
+<p align="center"><sub>PushT in closed loop: a flow-matching policy on DINOv2-S keypoints with LoRA on the top 8
+blocks, trained on 4 CPU cores. These are the 6 best of 80 initial states; on 150 initial states
+it averages 0.53 coverage with 10 successes (<a href="#lerobot-datasets">numbers</a>,
+<a href="examples/pusht_hero.py">script</a>).</sub></p>
+
 [日本語の README はこちら](README.ja.md) · [Design notes and related work](docs/design.md) · [Project page](https://rsasaki0109.github.io/foundation-model-head-training/)
 
 > **Try it without installing anything:** the [browser demo](https://rsasaki0109.github.io/foundation-model-head-training/demo.html) runs frozen
