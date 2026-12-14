@@ -200,7 +200,9 @@ the goal; raw numbers are in
 | 16×16 patch tokens (PCA 64) + 32 spatial-softmax keypoints + `flow`, sampled | - | 0.394 |
 | 16×16 patch tokens (PCA 64) + 32 spatial-softmax keypoints + `flow` | - | **0.424** (2 / 50 succeed) |
 | same + LoRA stage 2 on blocks 8-11 (`fmht finetune`, 2 epochs) | - | 0.418 (1 / 50) |
-| same + LoRA stage 2, sampled | - | 0.421 (1 / 50) |
+| same + LoRA stage 2 on blocks 8-11, 6 epochs, sampled (range over epochs 2-6) | - | 0.43-0.53 |
+| same + LoRA stage 2 on blocks **4-11**, 3 epochs | - | **0.553** (6 / 50 succeed) |
+| same + LoRA stage 2 on blocks **4-11**, 3 epochs, sampled | - | **0.591** (1 / 50) |
 
 What this shows:
 
@@ -218,11 +220,16 @@ What this shows:
   2.0-2.2× the coverage of regression heads with the same features.
 - **Commitment matters.** Executing more of each sampled chunk helps: flow coverage was
   0.158, 0.267 and 0.335 for 4, 8 and 16 executed steps.
-- **LoRA on the top blocks improved offline numbers, not control.** Two epochs of stage-2
-  fine-tuning (34 min on CPU) lowered the validation flow loss from 0.296 to 0.279 and the
-  chunk MAE from 24.9 to 23.4. In closed loop coverage stayed at 0.42; the gain for sampled
-  chunks (0.394 to 0.421) is within the noise of 50 episodes. Training loss was still
-  falling, so longer runs or a GPU may change this. We have not measured that yet.
+- **LoRA stage 2 helps once it adapts enough of the backbone.** Two epochs on blocks 8-11
+  left coverage at 0.42. Six epochs on blocks 8-11 lifted sampled coverage to 0.43-0.53
+  across checkpoints, against 0.394 frozen. Adapting blocks 4-11, from cached layer-3
+  tokens, for three epochs (75 min on 4 vCPUs) gave the best result: 0.553 coverage with 6 / 50
+  successes, and 0.591 coverage with sampling. With 50 episodes, single numbers move by about
+  ±0.05, so compare the ranges rather than single checkpoints.
+- **Pick checkpoints in closed loop.** Validation flow loss stopped improving after epoch 2-3
+  while control kept changing; the best blocks 4-11 checkpoint (epoch 3) was not the one with
+  the lowest validation loss (epoch 2). `finetune(..., save_epochs=True)` writes every epoch
+  as a run directory for that reason.
 - **Offline error does not predict control.** Chunk MAE ranks `mlp` ≈ `flow` ≫ `ridge`; in
   closed loop the order is `flow` ≫ `mlp` ≈ `ridge`.
 
@@ -250,13 +257,16 @@ feasible on a CPU.
 
 ```bash
 fmht extract dinov2-s lerobot:lerobot/pusht --chunk 16 --pool tokens --layers 7 --out feats/tok7
-fmht finetune runs/pusht/flow-kp feats/tok7 --out runs/pusht/flow-kp-lora --epochs 2
+fmht finetune runs/pusht/flow-kp feats/tok7 --out runs/pusht/flow-kp-lora --epochs 3 --save-epochs
 fmht predict runs/pusht/flow-kp-lora frame.png    # adapters are merged into the backbone
 ```
 
 The new run directory is an ordinary run. The adapters are merged at load time, so
 `Predictor`, `PolicyRunner` and `fmht export --full` work unchanged with no extra latency.
-The best epoch is kept, including epoch 0, the head you started from. Supported backbones
+The epoch with the best validation score is kept, including epoch 0, the head you started
+from. With `--save-epochs` every epoch is also written to `<out>/epoch<N>`, so you can pick
+by closed-loop success. Caching a lower layer (`--layers 3` adapts 8 of 12 blocks) costs the
+same disk space and about the same time per sample on PushT, and worked better there. Supported backbones
 are HF ViT/DINOv2-style encoders and toy-vit. Heads trained with frame history or on fused
 backbones are not supported yet.
 

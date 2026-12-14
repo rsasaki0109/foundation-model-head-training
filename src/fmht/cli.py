@@ -493,12 +493,13 @@ def finetune(
     batch_size: int = typer.Option(64),
     val_fraction: float = typer.Option(0.1),
     seed: int = typer.Option(0),
+    save_epochs: bool = typer.Option(False, help="also write every epoch to <out>/epoch<N> (pick in closed loop)"),
 ) -> None:
     """Stage 2: LoRA-fine-tune the blocks above the cached layer together with a trained head."""
     from .finetune import finetune as _finetune
 
     m = _finetune(run_dir, store, out, val_store=val_store, rank=rank, alpha=alpha, epochs=epochs, lr=lr,
-                  head_lr=head_lr, batch_size=batch_size, val_fraction=val_fraction, seed=seed)
+                  head_lr=head_lr, batch_size=batch_size, val_fraction=val_fraction, seed=seed, save_epochs=save_epochs)
     t = Table("metric", "before", "after")
     for k, v in m["before"].items():
         t.add_row(k, f"{v:.4f}", f"{m['after'][k]:.4f}")

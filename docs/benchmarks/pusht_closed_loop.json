@@ -8,7 +8,8 @@
   "features": "frozen DINOv2-S, lerobot/pusht all 206 episodes (25,650 frames), pool cls,mean,patch(4x4)",
   "machine": "4 vCPU, no GPU",
   "keypoint_features": "full 16x16 DINOv2-S patch grid, PCA 384->64 (92.0% variance), spatial softmax with 32 keypoints + state",
-  "lora_stage2": "LoRA r8/alpha16 on DINOv2-S blocks 8-11 + the flow-kp head, from cached layer-7 tokens (257x384 fp16 per frame, 4.8 GB), 2 epochs, lr 3e-4 (LoRA) / 1e-4 (head); val flow loss 0.296 -> 0.279, chunk MAE 24.9 -> 23.4; 34 min on 4 vCPU; adapters merged for inference"
+  "lora_stage2": "LoRA r8/alpha16 on DINOv2-S blocks 8-11 + the flow-kp head, from cached layer-7 tokens (257x384 fp16 per frame, 4.8 GB), 2 epochs, lr 3e-4 (LoRA) / 1e-4 (head); val flow loss 0.296 -> 0.279, chunk MAE 24.9 -> 23.4; 34 min on 4 vCPU; adapters merged for inference",
+  "lora_long": "LoRA r8/alpha16 + flow-kp head, lr 3e-4 / 1e-4, cosine; each epoch saved (save_epochs) and evaluated in closed loop. layer7: blocks 8-11, 6 epochs, 82 min. layer3: blocks 4-11 from cached layer-3 tokens, 3 epochs, 75 min. 4 vCPU."
  },
  "execute_8": {
   "stay": {
@@ -162,6 +163,118 @@
    "val_chunk_mae": 23.369068145751953,
    "fit_s": 2017.8,
    "eval_s": 86.22681975364685
+  }
+ },
+ "execute_16_lora_layer7_6ep": {
+  "epoch1": {
+   "val_flow_loss": 0.29041434327761334,
+   "val_chunk_mae": 25.052902221679688,
+   "flow-kp-lora": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.3560674175457562
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.0,
+    "avg_max_coverage": 0.42372421873213495
+   }
+  },
+  "epoch2": {
+   "val_flow_loss": 0.28590398659847055,
+   "val_chunk_mae": 24.004518508911133,
+   "flow-kp-lora": {
+    "success_rate": 0.02,
+    "avg_max_coverage": 0.3632630186527311
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.02,
+    "avg_max_coverage": 0.5321498448219281
+   }
+  },
+  "epoch3": {
+   "val_flow_loss": 0.2799404167091514,
+   "val_chunk_mae": 22.803009033203125,
+   "flow-kp-lora": {
+    "success_rate": 0.0,
+    "avg_max_coverage": 0.344345761526103
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.4262102948167961
+   }
+  },
+  "epoch4": {
+   "val_flow_loss": 0.2807717714061095,
+   "val_chunk_mae": 22.801074981689453,
+   "flow-kp-lora": {
+    "success_rate": 0.08,
+    "avg_max_coverage": 0.4015842642052641
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.5081436139075494
+   }
+  },
+  "epoch5": {
+   "val_flow_loss": 0.2810939457175767,
+   "val_chunk_mae": 22.63448143005371,
+   "flow-kp-lora": {
+    "success_rate": 0.02,
+    "avg_max_coverage": 0.3776638672846403
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.02,
+    "avg_max_coverage": 0.49049901851767297
+   }
+  },
+  "epoch6": {
+   "val_flow_loss": 0.2807434903723853,
+   "val_chunk_mae": 22.680278778076172,
+   "flow-kp-lora": {
+    "success_rate": 0.06,
+    "avg_max_coverage": 0.3829706901519514
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.06,
+    "avg_max_coverage": 0.530436303174237
+   }
+  }
+ },
+ "execute_16_lora_layer3_3ep": {
+  "epoch1": {
+   "val_flow_loss": 0.2852201494090076,
+   "val_chunk_mae": 24.13021469116211,
+   "flow-kp-lora": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.432349681381169
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.5418984651170815
+   }
+  },
+  "epoch2": {
+   "val_flow_loss": 0.2740198939011015,
+   "val_chunk_mae": 22.788087844848633,
+   "flow-kp-lora": {
+    "success_rate": 0.02,
+    "avg_max_coverage": 0.4412218603431796
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.4638690880192457
+   }
+  },
+  "epoch3": {
+   "val_flow_loss": 0.27632212993644534,
+   "val_chunk_mae": 22.393924713134766,
+   "flow-kp-lora": {
+    "success_rate": 0.12,
+    "avg_max_coverage": 0.5529302503980253
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.02,
+    "avg_max_coverage": 0.5905188375663387
+   }
   }
  }
 }

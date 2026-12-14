@@ -121,6 +121,7 @@ def test_cli_finetune(tmp_path):
     last = full.backbone["num_layers"] - 1
     tok = fmht.extract("toy-vit", src, tmp_path / "tok", pool=["tokens"], layers=[last - 1], **KW)
     r = CliRunner().invoke(app, ["finetune", str(tmp_path / "run"), str(tok.path), "--out", str(tmp_path / "ft"),
-                                 "--epochs", "1", "--batch-size", "16"])
+                                 "--epochs", "1", "--batch-size", "16", "--save-epochs"])
     assert r.exit_code == 0, r.output
     assert (tmp_path / "ft" / "lora.safetensors").exists()
+    assert (tmp_path / "ft" / "epoch1" / "lora.safetensors").exists()
