@@ -166,6 +166,12 @@ def expert_action(env: Reach3D, goal_q: np.ndarray) -> np.ndarray:
     return env.q_cmd + np.clip(goal_q - env.q_cmd, -MAX_DQ, MAX_DQ)
 
 
+def expert_chunk(env: Reach3D, goal_q: np.ndarray, n: int = 8) -> np.ndarray:
+    """The expert's next ``n`` commands from the current state (its controller is deterministic)."""
+    k = np.arange(1, n + 1)[:, None] * MAX_DQ
+    return (env.q_cmd + np.clip(goal_q - env.q_cmd, -k, k)).astype(np.float32)
+
+
 def make_demos(root: str, episodes: int, seed: int = 0, dart: float = 0.04) -> None:
     out = Path(root)
     out.mkdir(parents=True, exist_ok=True)
@@ -203,17 +209,18 @@ def dagger(run_dir: str, root: str, episodes: int, seed: int, execute: int = 8) 
         torch.manual_seed(seed + e)
         runner.reset()
         goal = env.ik(env.d.mocap_pos[env.target] + np.array([0, 0, 0.03]))
-        imgs, acts, states = [], [], []
+        imgs, acts, states, chunks = [], [], [], []
         for _ in range(2 * STEPS):
             imgs.append(obs["image"])
             states.append(obs["state"])
             acts.append(expert_action(env, goal).astype(np.float32))
+            chunks.append(expert_chunk(env, goal))
             obs = env.step(np.asarray(runner.act(obs["image"], state=obs["state"], task=env.instruction)))
             if env.distance() < TOUCH:
                 touched += 1
                 break
         np.savez_compressed(out / f"episode_{seed + e:05d}.npz", images=np.stack(imgs), actions=np.stack(acts),
-                            state=np.stack(states), task=np.array(env.instruction))
+                            action_chunks=np.stack(chunks), state=np.stack(states), task=np.array(env.instruction))
     print(f"{episodes} DAgger episodes -> {root} (policy touched the goal in {touched})")
 
 

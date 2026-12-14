@@ -286,3 +286,15 @@ def test_merge_episode_stores_keeps_episodes_and_tasks_apart(tmp_path):
         ti = np.asarray(st.extra("task_index"))
         got = np.asarray(m.extra("task_index"))[off : off + st.n]
         assert [tasks[i] for i in got] == [own[i] for i in ti]
+
+
+def test_episode_action_chunks_override_targets(tmp_path):
+    rng = np.random.default_rng(0)
+    imgs = rng.integers(0, 255, (5, 16, 16, 3), dtype=np.uint8)
+    chunks = rng.normal(size=(5, 4, 2)).astype(np.float32)
+    np.savez(tmp_path / "episode_0.npz", images=imgs, actions=chunks[:, 0], action_chunks=chunks,
+             state=np.zeros((5, 1), np.float32))
+    src = EpisodeSource(tmp_path, chunk=3)
+    s = src[4]
+    assert np.allclose(s.target, chunks[4, :3])
+    assert s.extras["action_pad"].sum() == 0

@@ -235,6 +235,10 @@ class EpisodeSource(Source):
     with the last action), with extras ``state``, ``episode_index``, ``frame_index``,
     ``action_pad`` (mask of padded steps) and, when episodes carry instructions, ``task_index``
     (into ``meta["tasks"]``) for language-conditioned policies.
+
+    An episode may instead give ``action_chunks`` (T,C,A) with C >= ``chunk``: the expert's own
+    chunk from every frame. Use it when the frames were not reached by the expert, as in
+    DAgger, where consecutive expert labels along the policy's path are not a feasible chunk.
     """
 
     def __init__(self, root: str | Path, chunk: int = 8, camera: str | None = None, episodes: list[int] | None = None, stride: int = 1):
@@ -279,17 +283,22 @@ class EpisodeSource(Source):
         key = f"images_{self.camera}" if self.camera else ("images" if "images" in ep else next(k for k in ep if k.startswith("images")))
         acts = ep["actions"].astype(np.float32)
         t = len(acts)
-        idx = np.minimum(np.arange(fi, fi + self.chunk), t - 1)
+        if "action_chunks" in ep:  # per-frame expert chunks (DAgger relabelling)
+            target = ep["action_chunks"][fi, : self.chunk].astype(np.float32)
+            pad = np.zeros(self.chunk, np.float32)
+        else:
+            target = acts[np.minimum(np.arange(fi, fi + self.chunk), t - 1)]
+            pad = (np.arange(fi, fi + self.chunk) >= t).astype(np.float32)
         extras = {
             "episode_index": np.array(ei, np.int64),
             "frame_index": np.array(fi, np.int64),
-            "action_pad": (np.arange(fi, fi + self.chunk) >= t).astype(np.float32),
+            "action_pad": pad,
         }
         if "state" in ep:
             extras["state"] = ep["state"][fi].astype(np.float32)
         if self.tasks:
             extras["task_index"] = np.array(self.ep_task[ei], np.int64)
-        return Sample(f"{self.files[ei].stem}/{fi}", Image.fromarray(ep[key][fi]), acts[idx], extras)
+        return Sample(f"{self.files[ei].stem}/{fi}", Image.fromarray(ep[key][fi]), target, extras)
 
     def fingerprint(self) -> dict[str, Any]:
         sig = [(f.name, f.stat().st_size, int(f.stat().st_mtime)) for f in self.files]
