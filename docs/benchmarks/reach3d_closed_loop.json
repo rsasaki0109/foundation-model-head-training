@@ -89,5 +89,32 @@
    "fit_s": 0.0,
    "eval_s": 608.7388904094696
   }
+ },
+ "800_demos_dagger": {
+  "note": "DAgger: the current mlp policy drives 200 new scenes per round, the expert labels every visited state with its own 8-step chunk (action_chunks); features of the new frames only are extracted and merged (fmht store merge), mlp retrained; 150 unseen scenes, execute 8. A first attempt that chained consecutive expert labels along the policy's path instead of per-frame chunks dropped to 52.0% after one round.",
+  "round0_150": {
+   "success_rate": 0.58,
+   "mean_final_distance": 0.14343828922525723,
+   "fit_s": 0.0,
+   "eval_s": 644.0487456321716
+  },
+  "round1_150": {
+   "success_rate": 0.5266666666666666,
+   "mean_final_distance": 0.14300392225701453,
+   "fit_s": 159.815,
+   "eval_s": 763.7777316570282
+  },
+  "round2_150": {
+   "success_rate": 0.6266666666666667,
+   "mean_final_distance": 0.115476260632135,
+   "fit_s": 195.097,
+   "eval_s": 650.4803006649017
+  },
+  "round3_150": {
+   "success_rate": 0.66,
+   "mean_final_distance": 0.09578368674477077,
+   "fit_s": 223.058,
+   "eval_s": 579.2001793384552
+  }
  }
 }

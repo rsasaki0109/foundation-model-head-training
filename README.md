@@ -343,6 +343,21 @@ scenes the gap is only about one standard error: a small, consistent gain, not a
 Offline validation error barely moved (action MAE 0.042 to 0.041). The layer-3 token cache is
 7.5 GB for 40k frames, so it was read memory-mapped (`--memmap`).
 
+**DAgger works better here, and it is cheap on frozen features.** In each round the current
+policy drives 200 new scenes. The expert labels every state the policy visits with its own
+8-step chunk (`action_chunks` in the episode files). Only the new frames are featurised,
+about 8 minutes per round, then merged into the store (`fmht store merge`) and the head is
+retrained in about 3 minutes. On the same 150 unseen scenes:
+
+| DAgger round | 0 (800 demos) | 1 | 2 | 3 |
+|---|---|---|---|---|
+| success | 58% | 53% | 63% | **66%** |
+| mean final distance | 0.143 m | 0.143 m | 0.115 m | **0.096 m** |
+
+Label each frame with the expert's own chunk. A first attempt chained consecutive expert
+labels along the policy's path instead. Where the policy had stalled, those chunks said
+"stay", and success fell to 52% after one round.
+
 Almost every failure goes toward the right ball and stops short of it; wrong-ball failures are
 rare. The keypoint heads had the lowest offline error and the worst closed-loop success,
 which is compounding error rather than missing information. Executing 8 of the 8 predicted
