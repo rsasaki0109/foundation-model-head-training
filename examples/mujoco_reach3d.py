@@ -213,6 +213,7 @@ POLICIES = {
                   head_kwargs={"interact": True}),
     "ridge-patch": dict(head="ridge", inputs=["patch", "state", "task_onehot"], head_kwargs={"interact": True}),
     "mlp": dict(head="mlp", inputs=["cls", "mean", "state", "task_onehot"], epochs=150),
+    "mlp-patch": dict(head="mlp", inputs=["patch", "cls", "state", "task_onehot"], epochs=150),
     # spatial-softmax keypoints need the full patch grid: extract without --patch-grid
     "mlp-kp": dict(head="mlp", inputs=["patch", "state", "task_onehot"], epochs=150, head_kwargs={"keypoints": 32}),
     "flow-kp": dict(head="flow", inputs=["patch", "state", "task_onehot"], epochs=200, lr=1e-3,
