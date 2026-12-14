@@ -54,6 +54,7 @@
       <div class="card"><h3>DINO, JEPA, VLMs</h3><p>Over 20 curated backbones plus any timm, open_clip or HF model. Multi-backbone fusion, plus zero-shot text initialisation for SigLIP / CLIP heads.</p></div>
       <div class="card"><h3>Physical AI</h3><p>Behaviour cloning on frozen features: action chunking, frame history, LeRobot v3 / v2 datasets, language-conditioned and flow-matching policies, and a closed-loop <code>PolicyRunner</code>.</p></div>
       <div class="card"><h3>Measured, not guessed</h3><p><code>fmht bench</code> reports accuracy, wall time, peak RAM and dollar cost. <code>fmht estimate</code> predicts how long your machine needs.</p></div>
+      <div class="card"><h3>Stage 2 when you need it</h3><p>Cache an intermediate layer once and LoRA-tune only the blocks above it with your best head: CPU-feasible, and merged into the backbone for inference. On PushT it lifted closed-loop coverage from 0.43 to 0.53 (150 episodes).</p></div>
       <div class="card"><h3>Deploy small</h3><p>A head is a few KB of safetensors. <code>fmht export --full</code> writes image → output as one ONNX graph that runs without PyTorch. PCA-compressed patch tokens travel with the head.</p></div>
     </div>
   </section>
