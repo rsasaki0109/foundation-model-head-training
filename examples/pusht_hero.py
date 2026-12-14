@@ -30,24 +30,31 @@ def _font(path: str, size: int) -> ImageFont.ImageFont:
 
 
 def rollout(runner: PolicyRunner, seed: int, tile: int, every: int, max_steps: int = 300):
+    """Frames and the coverage shown in each, cut at the moment of maximum coverage."""
     env = gym.make("gym_pusht/PushT-v0", obs_type="pixels_agent_pos", render_mode="rgb_array")
     obs, _ = env.reset(seed=seed)
     torch.manual_seed(seed)
     runner.reset()
-    frames, covs, best = [], [], 0.0
+    frames, covs, cur = [], [], 0.0
+
+    def grab() -> None:
+        frames.append(np.asarray(Image.fromarray(env.render()).resize((tile, tile), Image.LANCZOS)))
+        covs.append(cur)
+
     for t in range(max_steps):
         if t % every == 0:
-            frames.append(np.asarray(Image.fromarray(env.render()).resize((tile, tile), Image.LANCZOS)))
-            covs.append(best)
+            grab()
         action = runner.act(obs["pixels"], state=obs["agent_pos"])
         obs, _, terminated, truncated, info = env.step(np.asarray(action, np.float32))
-        best = max(best, float(info["coverage"]))
-        if terminated or truncated or best > 0.95:
+        cur = float(info["coverage"])
+        if cur > 0.95:
             break
-    frames.append(np.asarray(Image.fromarray(env.render()).resize((tile, tile), Image.LANCZOS)))
-    covs.append(best)
+        if terminated or truncated:
+            break
+    grab()
     env.close()
-    return frames, covs, best
+    k = int(np.argmax(covs))  # the episode's score is its maximum coverage: end the clip there
+    return frames[: k + 1], covs[: k + 1], covs[k]
 
 
 def main() -> None:
@@ -60,7 +67,7 @@ def main() -> None:
     ap.add_argument("--fps", type=int, default=20)
     ap.add_argument("--execute", type=int, default=16)
     ap.add_argument("--sample", action="store_true", help="flow head: sampled chunks")
-    ap.add_argument("--title", default="Frozen DINOv2-S + LoRA stage 2 + flow policy, trained on 4 CPU cores")
+    ap.add_argument("--title", default="Frozen DINOv2-S + LoRA stage 2 + flow policy, CPU-trained")
     ap.add_argument("--subtitle", default="PushT, closed loop, selected episodes")
     ap.add_argument("--out", default="hero.gif")
     args = ap.parse_args()
@@ -97,8 +104,8 @@ def main() -> None:
             j = min(i, len(frames) - 1)
             canvas.paste(Image.fromarray(frames[j]), (x, y))
             cov = covs[j]
-            done = j == len(frames) - 1 and cov > 0.95
-            label = f"coverage {100 * cov:3.0f}%" + ("  success" if done else "")
+            done = cov > 0.95
+            label = "success" if done else f"coverage {int(100 * cov):2d}%"
             bg = (34, 139, 84) if done else (0, 0, 0)
             tw = d.textlength(label, font=f_tag)
             d.rectangle((x + 4, y + 4, x + 12 + tw, y + 26), fill=bg)
