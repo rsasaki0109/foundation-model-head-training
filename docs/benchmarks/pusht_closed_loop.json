@@ -276,5 +276,103 @@
     "avg_max_coverage": 0.5905188375663387
    }
   }
+ },
+ "execute_16_lora_layer3_8ep": {
+  "epoch1": {
+   "val_flow_loss": 0.28574210642691705,
+   "val_chunk_mae": 24.019207000732422,
+   "flow-kp-lora": {
+    "success_rate": 0.02,
+    "avg_max_coverage": 0.4629438400062388
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.02,
+    "avg_max_coverage": 0.43023360199383714
+   }
+  },
+  "epoch2": {
+   "val_flow_loss": 0.27884608164600944,
+   "val_chunk_mae": 23.37069320678711,
+   "flow-kp-lora": {
+    "success_rate": 0.06,
+    "avg_max_coverage": 0.36365323376150593
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.02,
+    "avg_max_coverage": 0.5008940682398025
+   }
+  },
+  "epoch3": {
+   "val_flow_loss": 0.27866692503391227,
+   "val_chunk_mae": 22.7364501953125,
+   "flow-kp-lora": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.4661060067798931
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.5531903749689142
+   }
+  },
+  "epoch4": {
+   "val_flow_loss": 0.2832708922023648,
+   "val_chunk_mae": 22.409908294677734,
+   "flow-kp-lora": {
+    "success_rate": 0.1,
+    "avg_max_coverage": 0.4598742871626485
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.1,
+    "avg_max_coverage": 0.6024014876917513
+   }
+  },
+  "epoch5": {
+   "val_flow_loss": 0.2861472167356065,
+   "val_chunk_mae": 22.100114822387695,
+   "flow-kp-lora": {
+    "success_rate": 0.06,
+    "avg_max_coverage": 0.4705242204374449
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.06,
+    "avg_max_coverage": 0.6094472125185767
+   }
+  },
+  "epoch6": {
+   "val_flow_loss": 0.2913827165496369,
+   "val_chunk_mae": 22.117568969726562,
+   "flow-kp-lora": {
+    "success_rate": 0.1,
+    "avg_max_coverage": 0.46066222358176573
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.02,
+    "avg_max_coverage": 0.6087075208979615
+   }
+  },
+  "epoch7": {
+   "val_flow_loss": 0.29216247581691773,
+   "val_chunk_mae": 21.88970184326172,
+   "flow-kp-lora": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.4240086456825957
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.08,
+    "avg_max_coverage": 0.5646304995624007
+   }
+  },
+  "epoch8": {
+   "val_flow_loss": 0.29247389746025476,
+   "val_chunk_mae": 21.878965377807617,
+   "flow-kp-lora": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.45176881726198176
+   },
+   "flow-kp-lora-sample": {
+    "success_rate": 0.04,
+    "avg_max_coverage": 0.529901110175711
+   }
+  }
  }
 }
