@@ -7,9 +7,12 @@ gripper touches it while the right still holds it, 4 = transferred (success).
 
     pip install "foundation-model-head-training[hf,lerobot]" gym-aloha   # MUJOCO_GL=egl for headless
     fmht extract dinov2-s lerobot:lerobot/aloha_sim_transfer_cube_scripted --chunk 48 \\
-        --pool cls,mean,patch --out feats/tc16
-    fmht store compress feats/tc16/train feats/tc16_pca --field patch=64
-    MUJOCO_GL=egl python examples/aloha_closed_loop.py feats/tc16_pca --policies flow-kp
+        --pool cls,mean,patch --image-size 448 --out feats/tc32
+    fmht store compress feats/tc32/train feats/tc32_pca --field patch=64
+    MUJOCO_GL=egl python examples/aloha_closed_loop.py feats/tc32_pca --policies flow-kp
+
+The cube is small in the top camera: at 224 px it covers less than one 14-px DINOv2 patch and
+policies cannot localise it, so extract at 448 px (32x32 patch grid).
 """
 
 from __future__ import annotations
@@ -38,7 +41,7 @@ POLICIES = {
 
 
 def rollout(runner: PolicyRunner, seed: int, max_steps: int = 400, record: bool = False):
-    env = gym.make("gym_aloha/AlohaTransferCube-v0", obs_type="pixels_agent_pos")
+    env = gym.make("gym_aloha/AlohaTransferCube-v0", obs_type="pixels_agent_pos", max_episode_steps=max_steps)
     obs, _ = env.reset(seed=seed)
     torch.manual_seed(seed)
     runner.reset()
