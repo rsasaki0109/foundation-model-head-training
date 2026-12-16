@@ -2,7 +2,7 @@
 
 **基盤モデルを凍結し、特徴量を一度だけ抽出・キャッシュして、CPU でも数秒〜数分で下流タスクのヘッドを学習するフレームワーク**
 
-[![Live demo](https://img.shields.io/badge/demo-ブラウザで試す-2f6fed)](https://rsasaki0109.github.io/foundation-model-head-training/demo.html)
+[![Live demo](https://img.shields.io/badge/play-ブラウザで遊ぶ-2f6fed)](https://rsasaki0109.github.io/foundation-model-head-training/#play)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb)
 
 <p align="center">
@@ -15,7 +15,8 @@
 [English README](README.md) · [設計・関連研究](docs/design.md) · [プロジェクトページ](https://rsasaki0109.github.io/foundation-model-head-training/)
 
 > **インストール不要で試せます。**
-> [ブラウザデモ](https://rsasaki0109.github.io/foundation-model-head-training/demo.html)では、凍結した DINOv2-S がブラウザ内（ONNX Runtime Web）で動きます。
+> **すぐ遊べる:** [プロジェクトページ](https://rsasaki0109.github.io/foundation-model-head-training/#play)では、キャッシュ済みの CIFAR-10 特徴 500 枚でヘッドを数ミリ秒で学習でき、3D ロボット方策の実ロールアウトも再生できます（ダウンロードは約 2 MB のみ）。
+> 自分の画像で試すなら、[ブラウザデモ](https://rsasaki0109.github.io/foundation-model-head-training/demo.html)では、凍結した DINOv2-S がブラウザ内（ONNX Runtime Web）で動きます。
 > 特徴量をキャッシュし、ridge / NCM / ロジスティック回帰ヘッドをミリ秒で学習します。
 > 学習したヘッドは fmht の run ディレクトリ形式でダウンロードでき、`fmht.Predictor.load()` でそのまま読み込めます。
 

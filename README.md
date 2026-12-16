@@ -2,7 +2,7 @@
 
 **Freeze a foundation model, cache its features once, and train task heads in seconds on a CPU.**
 
-[![Live demo](https://img.shields.io/badge/demo-try%20in%20your%20browser-2f6fed)](https://rsasaki0109.github.io/foundation-model-head-training/demo.html)
+[![Live demo](https://img.shields.io/badge/play-in%20your%20browser-2f6fed)](https://rsasaki0109.github.io/foundation-model-head-training/#play)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb)
 
 <p align="center">
@@ -16,7 +16,8 @@ succeed. Over 50 unseen scenes the policy succeeds in 58% (64% of 150 with LoRA 
 
 [日本語の README はこちら](README.ja.md) · [Design notes and related work](docs/design.md) · [Project page](https://rsasaki0109.github.io/foundation-model-head-training/)
 
-> **Try it without installing anything:** the [browser demo](https://rsasaki0109.github.io/foundation-model-head-training/demo.html) runs frozen
+> **Play instantly:** the [project page](https://rsasaki0109.github.io/foundation-model-head-training/#play) trains heads on 500 cached CIFAR-10 features in milliseconds and replays the 3-D robot policy, with nothing to download but 2 MB.
+> To use your own images, the [browser demo](https://rsasaki0109.github.io/foundation-model-head-training/demo.html) runs frozen
 > DINOv2-S in your browser (ONNX Runtime Web). It caches features and trains ridge, NCM and
 > logistic-regression heads in milliseconds. The trained head downloads as an fmht run
 > directory that `fmht.Predictor.load()` opens directly.

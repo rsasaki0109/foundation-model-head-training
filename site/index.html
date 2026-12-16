@@ -11,7 +11,8 @@
 <nav class="nav"><div class="wrap">
   <a class="brand" href="./">fmht<span>.</span></a>
   <div class="links">
-    <a href="demo.html">Live demo</a>
+    <a href="#play">Play</a>
+    <a href="demo.html">Your images</a>
     <a href="#quickstart">Quickstart</a>
     <a href="#benchmarks">Benchmarks</a>
     <a href="https://github.com/rsasaki0109/foundation-model-head-training">GitHub</a>
@@ -26,11 +27,55 @@
       stores the features in a content-addressed cache, and trains as many heads as you like on top in seconds to minutes,
       on an ordinary CPU. Image classification, multi-label, regression, segmentation and robot policies (LeRobot) use the same pipeline.</p>
     <div class="cta">
-      <a class="btn primary" href="demo.html">Try it in your browser →</a>
+      <a class="btn primary" href="#play">Play now ↓ <small>(nothing to install)</small></a>
+      <a class="btn" href="demo.html">Train on your own images</a>
       <a class="btn" href="https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb">Open in Colab</a>
       <a class="btn" href="https://github.com/rsasaki0109/foundation-model-head-training">GitHub</a>
     </div>
   </header>
+
+  <section id="play">
+    <h2>Play: train a head in milliseconds</h2>
+    <p class="sub">Below are 500 CIFAR-10 test images whose DINOv2-S features were extracted <b>once</b> with <code>fmht extract</code> and shipped as a 380&nbsp;KB int8 cache.
+      Pick how many labels you give per class and which head to fit; it trains in your browser on the cached features and classifies the rest.
+      Click any image to see its nearest neighbours in feature space.</p>
+    <div class="play">
+      <div class="pg-controls">
+        <label>Labels per class: <b id="pg-kv">5</b>
+          <input id="pg-k" type="range" min="0" max="6" step="1" value="3"></label>
+        <div class="seg" id="pg-heads">
+          <button data-head="ncm">NCM</button><button data-head="knn">kNN</button><button data-head="ridge" class="on">Ridge</button><button data-head="logreg">Logreg</button>
+        </div>
+        <button class="btn" id="pg-shuffle">↻ Other labelled images</button>
+        <div class="chips" id="pg-classes"></div>
+        <div class="kpis">
+          <div class="kpi"><b id="pg-acc">…</b><span>accuracy on unseen images</span></div>
+          <div class="kpi"><b id="pg-time">…</b><span>head training time</span></div>
+        </div>
+        <p class="muted small" id="pg-n"></p>
+        <div class="curve" id="pg-curve"></div>
+        <p class="legend"><i class="lab"></i>labelled <i class="ok"></i>correct <i class="bad"></i>wrong</p>
+        <div id="pg-nb" class="nbbox"><p class="note">Click an image →</p></div>
+      </div>
+      <div class="pg-grid" id="pg-grid"></div>
+    </div>
+  </section>
+
+  <section id="robot">
+    <h2>Play: tell a robot arm what to touch</h2>
+    <p class="sub">A language-conditioned policy for a 3-D MuJoCo arm: frozen DINOv2-S features of the camera image + a small MLP head, trained on a CPU
+      from 800 scripted demos and 3 rounds of DAgger. It touches the right ball in <b>66% of 150 unseen scenes</b>.
+      The 8 scenes here are a fresh random draw, not cherry-picked (<span id="rb-tally">…</span> instructions succeed), so you will see failures too.
+      These are recorded rollouts of the real policy; run them live with <code>examples/mujoco_reach3d.py</code>.</p>
+    <div class="robot">
+      <canvas id="rb-canvas" width="352" height="352"></canvas>
+      <div>
+        <div class="chips" id="rb-scenes"></div>
+        <div class="instr-row" id="rb-instr"></div>
+        <p class="note">Same image, same head; only the instruction changes. The instruction enters the head as a task embedding (FiLM), the backbone never sees it.</p>
+      </div>
+    </div>
+  </section>
 
   <section>
     <h2>One expensive pass, then everything is cheap</h2>
@@ -103,5 +148,6 @@ fmht.Predictor.load("runs/c10").predict(["img.jpg"])["label"]</code></pre>
 </main>
 
 <footer><div class="wrap">fmht · Apache-2.0 · <a href="https://github.com/rsasaki0109/foundation-model-head-training">source on GitHub</a></div></footer>
+<script type="module" src="assets/play.js"></script>
 </body>
 </html>

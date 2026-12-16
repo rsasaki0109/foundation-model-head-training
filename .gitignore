@@ -10,3 +10,4 @@ build/
 /features/
 /data/
 *.onnx
+/.playground_cache/
