@@ -8,7 +8,59 @@ const DIM = 384;
 const FIELDS = ["cls", "mean"];
 const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
 const PALETTE = ["#e0453a", "#2f7fe0", "#2fa84f", "#e0a21f", "#9b51e0", "#e05fa8", "#14a3a3", "#6b7280"];
-const DEFAULT_CLASSES = ["✊ rock", "✋ paper", "✌️ scissors"];
+const LANG = (() => {
+  const q = new URLSearchParams(location.search).get("lang");
+  const l = q || localStorage.getItem("fmht-lang") || navigator.language || "en";
+  return l.startsWith("ja") ? "ja" : "en";
+})();
+const esc = (x) => String(x).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[m]);
+const tag = (c) => `<b class="ctag" style="--c:${c.color}">${esc(c.name)}</b>`;
+const TXT = {
+  en: {
+    classes: ["✊ rock", "✋ paper", "✌️ scissors"],
+    title: "Teach your camera",
+    intro: "Show something to the camera and <b>keep pressing</b> a class button. Release, and it starts recognising it live. Everything stays on your device.",
+    start: "▶ Start camera", photos: "or use photos",
+    hold: "Hold to teach", holding: "teaching…",
+    addClass: "+ class", testPhoto: "Test a photo", reset: "Reset", export: "Export head",
+    settings: "Settings & what is happening",
+    step1: (c) => `<span class="n">1</span><span>Show the first thing (e.g. ✊ a fist) to the camera and <b>keep pressing</b> ${tag(c)}'s <b>“Hold to teach”</b> for 2–3 s.</span>`,
+    step2: (c) => `<span class="n">2</span><span>Now show something different (e.g. ✋ an open hand) and <b>keep pressing</b> ${tag(c)}'s button for 2–3 s.</span>`,
+    step3: `<span class="n">3</span><span>Done! The big label on the camera view shows what it sees, live. Switch between the things you taught.<br>When it is wrong, show that view and hold the <b>correct</b> button again. Teach scissors too for three choices.</span>`,
+    tooShort: `<span class="n">!</span><span>Keep the button <b>pressed</b> for 2–3 seconds: it learns from every frame while you hold it.</span>`,
+    rec: (c, n) => `Teaching “${esc(c.name)}” · ${n} frames`,
+    needTwo: "Teach at least two classes first.",
+    camErr: (e) => `Camera not available (${e}). You can still add photos with ＋🖼 and use “Test a photo”.`,
+    loadingLib: "loading…", downloading: (a, b) => `downloading the model (${a} / ${b} MB, first time only)…`,
+    ready: (e) => `ready · DINOv2-S · ${e}`, loadErr: "could not load the model: ",
+    resConfirm: "Changing the resolution changes the features, so the cache is cleared. Continue?",
+    photoPred: (n, p) => `photo · predicted “${n}” (${p}%)`, otherLang: "日本語", otherCode: "ja",
+    none: "no samples yet", home: "Home", stepdemo: "Step-by-step demo",
+  },
+  ja: {
+    classes: ["✊ グー", "✋ パー", "✌️ チョキ"],
+    title: "カメラに教えてみよう",
+    intro: "カメラに見せながらクラスのボタンを<b>押しっぱなし</b>にするだけ。指を離すと、その場でリアルタイムに見分け始めます。画像は端末の外に出ません。",
+    start: "▶ カメラを起動", photos: "写真で試す",
+    hold: "押して教える", holding: "覚えてる…",
+    addClass: "＋ クラス追加", testPhoto: "写真で判定", reset: "リセット", export: "ヘッドを書き出す",
+    settings: "設定としくみ",
+    step1: (c) => `<span class="n">1</span><span>1つ目のもの（例: ✊ グーの手）をカメラに映して、${tag(c)} の<b>「押して教える」を 2〜3 秒押しっぱなし</b>にしてください。</span>`,
+    step2: (c) => `<span class="n">2</span><span>次は違うもの（例: ✋ パーの手）を映して、${tag(c)} のボタンを<b> 2〜3 秒押しっぱなし</b>にしてください。</span>`,
+    step3: `<span class="n">3</span><span>完成！カメラ映像の上に、いま映っているものの判定が大きく出ます。グーとパーを切り替えて見せてみてください。<br>間違えたら、その状態を映したまま<b>正しい方のボタン</b>をもう一度長押し。チョキも教えると 3 択になります。</span>`,
+    tooShort: `<span class="n">!</span><span>タップではなく、ボタンを <b>2〜3 秒押しっぱなし</b>にしてください。押している間の映像を全部覚えます。</span>`,
+    rec: (c, n) => `「${esc(c.name)}」を覚えています… ${n} 枚`,
+    needTwo: "先に 2 つ以上のクラスを教えてください。",
+    camErr: (e) => `カメラが使えません（${e}）。＋🖼 で写真を追加して「写真で判定」を使うこともできます。`,
+    loadingLib: "読み込み中…", downloading: (a, b) => `モデルをダウンロード中（${a} / ${b} MB、初回のみ）…`,
+    ready: (e) => `準備完了 · DINOv2-S · ${e}`, loadErr: "モデルを読み込めませんでした: ",
+    resConfirm: "解像度を変えると特徴が変わるので、教えた内容がリセットされます。よろしいですか？",
+    photoPred: (n, p) => `写真 · 判定「${n}」(${p}%)`, otherLang: "English", otherCode: "en",
+    none: "まだ未学習", home: "ホーム", stepdemo: "手順つきデモ",
+  },
+};
+const t = (k, ...a) => { const v = TXT[LANG][k]; return typeof v === "function" ? v(...a) : v; };
+const DEFAULT_CLASSES = t("classes");
 const MAX_PER_CLASS = 200;
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +80,7 @@ async function loadBackbone(engine = $("engine").value) {
   if (S.model && S.engine === engine) return;
   if (S.loading) return S.loading;
   S.loading = (async () => {
-    status("loading transformers.js…", 0.02);
+    status(t("loadingLib"), 0.02);
     S.T = S.T || (await import(TRANSFORMERS_URL));
     const files = new Map();
     const progress_callback = (p) => {
@@ -36,7 +88,7 @@ async function loadBackbone(engine = $("engine").value) {
         files.set(p.file, [p.loaded, p.total]);
         let a = 0, b = 0;
         for (const [l, t] of files.values()) { a += l; b += t; }
-        status(`downloading DINOv2-S (${(a / 1e6).toFixed(1)} / ${(b / 1e6).toFixed(0)} MB, cached afterwards)…`, a / b);
+        status(t("downloading", (a / 1e6).toFixed(1), (b / 1e6).toFixed(0)), a / b);
       }
     };
     const opts = engine === "webgpu" ? { device: "webgpu", dtype: "fp16" } : { device: "wasm", dtype: "q8" };
@@ -53,7 +105,7 @@ async function loadBackbone(engine = $("engine").value) {
       }
       throw e;
     }
-    status(`ready · DINOv2-S · ${engine === "webgpu" ? "WebGPU fp16" : "WebAssembly int8"}`, 1, true);
+    status(t("ready", engine === "webgpu" ? "WebGPU fp16" : "WebAssembly int8"), 1, true);
   })();
   try { await S.loading; } finally { S.loading = null; }
 }
@@ -166,6 +218,18 @@ async function loop() {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function showRec() {
+  const r = $("rec"), c = S.classes[S.recording];
+  r.hidden = !c;
+  if (c) { r.style.setProperty("--c", c.color); r.textContent = t("rec", c, c.feats.length - S.holdN0); }
+}
+function flashTooShort() {
+  S.tooShort = true;
+  $("hint").innerHTML = t("tooShort"); $("hint").dataset.step = "warn";
+  clearTimeout(S.tooShortTimer);
+  S.tooShortTimer = setTimeout(() => { S.tooShort = false; updateMeta(); }, 3500);
+}
+
 function addSample(ci, f, thumb) {
   const c = S.classes[ci];
   if (c.feats.length >= MAX_PER_CLASS) { c.feats.shift(); c.thumbs.shift(); }
@@ -173,6 +237,7 @@ function addSample(ci, f, thumb) {
   S.dirty = true;
   renderClass(ci);
   updateMeta();
+  if (S.recording === ci) showRec();
 }
 
 // ------------------------------------------------------------------ UI
@@ -203,9 +268,9 @@ function renderClasses() {
       <div class="prob"><div></div><span></span></div>
       <div class="trow"><div class="thumbs"></div>
         <label class="mini" title="add photos from your gallery">＋🖼<input type="file" accept="image/*" multiple hidden></label></div>
-      <button class="hold">Hold<span class="count"></span></button>`;
+      <button class="hold"><span class="lbl">${t("hold")}</span><span class="count"></span></button>`;
     const inp = el.querySelector("input");
-    inp.oninput = () => { c.name = inp.value; };
+    inp.oninput = () => { c.name = inp.value; updateMeta(); };
     el.querySelector("button.mini").onclick = () => {
       S.classes.splice(ci, 1); S.dirty = true; S.recording = -1; renderClasses(); updateMeta();
     };
@@ -214,9 +279,17 @@ function renderClasses() {
     const on = (e) => {
       e.preventDefault();
       if (!S.stream) { startCamera().catch(camError); return; }
-      S.recording = ci; hold.classList.add("on"); hold.setPointerCapture?.(e.pointerId);
+      S.recording = ci; S.holdStart = performance.now(); S.holdN0 = c.feats.length;
+      hold.classList.add("on"); hold.querySelector(".lbl").textContent = t("holding"); hold.setPointerCapture?.(e.pointerId);
+      showRec();
     };
-    const off = () => { if (S.recording === ci) S.recording = -1; hold.classList.remove("on"); };
+    const off = () => {
+      if (!hold.classList.contains("on")) return;
+      hold.classList.remove("on"); hold.querySelector(".lbl").textContent = t("hold");
+      if (S.recording === ci) S.recording = -1;
+      showRec();
+      if (performance.now() - S.holdStart < 700 && c.feats.length - S.holdN0 < 5) flashTooShort();
+    };
     hold.addEventListener("pointerdown", on);
     ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => hold.addEventListener(t, off));
     hold.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -229,10 +302,10 @@ function renderClasses() {
 function renderClass(ci, el = $("classes").children[ci]) {
   const c = S.classes[ci];
   if (!el) return;
-  el.querySelector(".count").textContent = c.feats.length ? ` · ${c.feats.length}` : "";
+  el.querySelector(".count").textContent = c.feats.length ? (LANG === "ja" ? `${c.feats.length} 枚` : `${c.feats.length} frames`) : "";
   const th = el.querySelector(".thumbs");
   const last = c.thumbs.slice(-12);
-  th.innerHTML = last.length ? last.map((t) => `<img src="${t}" alt="">`).join("") : '<span class="empty">no samples</span>';
+  th.innerHTML = last.length ? last.map((t) => `<img src="${t}" alt="">`).join("") : `<span class="empty">${t("none")}</span>`;
 }
 
 let smooth = null;
@@ -260,10 +333,13 @@ function updateMeta() {
   const n = S.classes.reduce((a, c) => a + c.feats.length, 0);
   const used = S.classes.filter((c) => c.feats.length).length;
   $("export").disabled = used < 2;
-  $("hint").textContent = used >= 2
-    ? "Live: point the camera around. Hold a button again to add more examples where it is wrong."
-    : used === 1 ? "Now hold another class button on something different."
-      : "① Hold a button to teach a class (2+ classes) ② release and watch the live prediction";
+  if (!S.tooShort) {
+    const empty = S.classes.find((c) => !c.feats.length) || S.classes[0];
+    const step = used >= 2 ? 3 : used === 1 ? 2 : 1;
+    $("hint").innerHTML = step === 3 ? t("step3") : t(`step${step}`, empty);
+    $("hint").dataset.step = step;
+    [...$("classes").children].forEach((el, i) => el.classList.toggle("next", step < 3 && S.classes[i] === empty));
+  }
   $("stats").textContent = `${n} cached features (${((n * 2 * DIM * 4) / 1024).toFixed(0)} KB) · ${S.forward} backbone passes · ` +
     `head refits on every new sample; the backbone never trains.`;
 }
@@ -290,7 +366,7 @@ async function testPhoto(file) {
   const im = await loadImage(file);
   const { f } = await featureOf(im, im.naturalWidth, im.naturalHeight);
   const p = predict(f);
-  if (!p) { alert("Teach at least two classes first."); return; }
+  if (!p) { alert(t("needTwo")); return; }
   smooth = null;
   showPrediction(p);
   const k = p.indexOf(Math.max(...p));
@@ -298,11 +374,11 @@ async function testPhoto(file) {
   vp.style.backgroundImage = `url(${im.src})`;
   vp.classList.add("photo");
   $("start").hidden = true;
-  $("perf").textContent = `photo · predicted “${S.classes[k].name}” (${(100 * p[k]).toFixed(0)}%)`;
+  $("perf").textContent = t("photoPred", S.classes[k].name, (100 * p[k]).toFixed(0));
 }
 
 function camError(e) {
-  $("load-status").textContent = `Camera not available (${e.name || e.message}). You can still add photos with 🖼 and use “Test a photo”.`;
+  $("load-status").textContent = t("camErr", e.name || e.message);
   $("start").hidden = false;
 }
 
@@ -339,7 +415,7 @@ $("export").onclick = exportHead;
 $("test-photo").onchange = (e) => e.target.files[0] && testPhoto(e.target.files[0]);
 $("res").onchange = () => {
   const has = S.classes.some((c) => c.feats.length);
-  if (has && !confirm("Changing the resolution changes the features, so the cache is cleared. Continue?")) {
+  if (has && !confirm(t("resConfirm"))) {
     $("res").value = String(S.size); return;
   }
   S.size = +$("res").value; S.msEma = null;
@@ -352,8 +428,13 @@ $("engine").onchange = () => {
 if (!navigator.gpu) $("engine").querySelector("[value=webgpu]").disabled = true;
 document.addEventListener("visibilitychange", () => { if (document.hidden) S.recording = -1; });
 
+document.documentElement.lang = LANG;
+document.querySelectorAll("[data-t]").forEach((el) => (el.innerHTML = t(el.dataset.t)));
+const lb = $("lang");
+lb.textContent = t("otherLang");
+lb.onclick = (e) => { e.preventDefault(); localStorage.setItem("fmht-lang", t("otherCode")); location.search = ""; location.reload(); };
 DEFAULT_CLASSES.forEach((n) => addClass(n));
-loadBackbone().catch((e) => status("could not load the model: " + e.message, 0));
+loadBackbone().catch((e) => status(t("loadErr") + e.message, 0));
 
 // hooks for automated tests
 window.fmhtCam = { S, featureOf, addSample, predict, exportHead, loadBackbone };

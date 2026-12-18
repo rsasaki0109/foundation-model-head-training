@@ -13,38 +13,40 @@
 <nav class="nav"><div class="wrap">
   <a class="brand" href="./">fmht<span>.</span></a>
   <div class="links">
-    <a href="./">Home</a>
-    <a href="demo.html">Step-by-step demo</a>
+    <a href="./" data-t="home">Home</a>
+    <a href="demo.html" data-t="stepdemo">Step-by-step demo</a>
     <a href="https://github.com/rsasaki0109/foundation-model-head-training">GitHub</a>
+    <a href="#" id="lang" class="lang">日本語</a>
   </div>
 </div></nav>
 
 <main class="cam-app">
   <div class="viewport" id="viewport">
     <video id="video" playsinline muted autoplay></video>
+    <div class="rec" id="rec" hidden></div>
     <div class="pred" id="pred" hidden><b id="pred-label"></b><span id="pred-conf"></span></div>
     <div class="perf" id="perf"></div>
     <button class="flip" id="flip" title="switch camera" hidden>⟲</button>
     <div class="start" id="start">
-      <h1>Teach your camera</h1>
-      <p>Hold a class button while pointing the camera at something. Release, and the head trains on the cached features instantly. All on your device.</p>
-      <button class="btn primary big" id="start-btn">▶ Start camera</button>
-      <label class="btn" id="photo-only">or use photos<input type="file" accept="image/*" multiple hidden id="photo-only-input"></label>
+      <h1 data-t="title">Teach your camera</h1>
+      <p data-t="intro"></p>
+      <button class="btn primary big" id="start-btn" data-t="start">▶ Start camera</button>
+      <label class="btn" id="photo-only"><span data-t="photos">or use photos</span><input type="file" accept="image/*" multiple hidden id="photo-only-input"></label>
       <div class="load"><div class="meter"><div id="load-meter"></div></div><span id="load-status">loading the frozen backbone…</span></div>
     </div>
   </div>
 
   <div class="panel">
-    <div class="hint" id="hint">① Hold a button to teach a class (2+ classes) &nbsp;② release and watch the live prediction</div>
+    <div class="hint" id="hint"></div>
     <div class="classes" id="classes"></div>
     <div class="row tools">
-      <button class="btn small" id="add-class">+ class</button>
-      <label class="btn small">Test a photo<input type="file" accept="image/*" hidden id="test-photo"></label>
-      <button class="btn small" id="reset">Reset</button>
-      <button class="btn small" id="export" disabled>Export head</button>
+      <button class="btn small" id="add-class" data-t="addClass">+ class</button>
+      <label class="btn small"><span data-t="testPhoto">Test a photo</span><input type="file" accept="image/*" hidden id="test-photo"></label>
+      <button class="btn small" id="reset" data-t="reset">Reset</button>
+      <button class="btn small" id="export" disabled data-t="export">Export head</button>
     </div>
     <details class="settings">
-      <summary>Settings &amp; what is happening</summary>
+      <summary data-t="settings">Settings &amp; what is happening</summary>
       <div class="row">
         <label>Resolution
           <select id="res">
