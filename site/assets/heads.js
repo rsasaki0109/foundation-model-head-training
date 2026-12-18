@@ -192,7 +192,7 @@ export function safetensors(tensors) {
 
 // Build an fmht run directory (config.json + head.safetensors) for a linear head over
 // the concatenation of `fields` (each `dim` wide) standardised with `st`.
-export function exportRun({ W, b, st, fields, dim, classes, headName, backbone, metrics }) {
+export function exportRun({ W, b, st, fields, dim, classes, headName, backbone, metrics, imageSize = null }) {
   const tensors = {};
   fields.forEach((f, i) => {
     tensors[`mu${i}`] = { shape: [dim], data: st.mu.slice(i * dim, (i + 1) * dim) };
@@ -211,7 +211,7 @@ export function exportRun({ W, b, st, fields, dim, classes, headName, backbone, 
     task: { name: "classification", classes, label_smoothing: 0.0 },
     features: {
       backbone,
-      extract: { pool: fields, layers: [-1], patch_grid: null, image_size: null },
+      extract: { pool: fields, layers: [-1], patch_grid: null, image_size: imageSize },
       fused: [],
       fused_extract: [],
     },

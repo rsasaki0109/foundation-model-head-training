@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111318">
+  <title>fmht live: teach your phone camera in seconds</title>
+  <meta name="description" content="Point your phone camera, hold a button to teach a class, and see live predictions. Frozen DINOv2 runs in your browser; the head trains on cached features instantly.">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/cam.css">
+</head>
+<body class="cam-page">
+<nav class="nav"><div class="wrap">
+  <a class="brand" href="./">fmht<span>.</span></a>
+  <div class="links">
+    <a href="./">Home</a>
+    <a href="demo.html">Step-by-step demo</a>
+    <a href="https://github.com/rsasaki0109/foundation-model-head-training">GitHub</a>
+  </div>
+</div></nav>
+
+<main class="cam-app">
+  <div class="viewport" id="viewport">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="pred" id="pred" hidden><b id="pred-label"></b><span id="pred-conf"></span></div>
+    <div class="perf" id="perf"></div>
+    <button class="flip" id="flip" title="switch camera" hidden>⟲</button>
+    <div class="start" id="start">
+      <h1>Teach your camera</h1>
+      <p>Hold a class button while pointing the camera at something. Release, and the head trains on the cached features instantly. All on your device.</p>
+      <button class="btn primary big" id="start-btn">▶ Start camera</button>
+      <label class="btn" id="photo-only">or use photos<input type="file" accept="image/*" multiple hidden id="photo-only-input"></label>
+      <div class="load"><div class="meter"><div id="load-meter"></div></div><span id="load-status">loading the frozen backbone…</span></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="hint" id="hint">① Hold a button to teach a class (2+ classes) &nbsp;② release and watch the live prediction</div>
+    <div class="classes" id="classes"></div>
+    <div class="row tools">
+      <button class="btn small" id="add-class">+ class</button>
+      <label class="btn small">Test a photo<input type="file" accept="image/*" hidden id="test-photo"></label>
+      <button class="btn small" id="reset">Reset</button>
+      <button class="btn small" id="export" disabled>Export head</button>
+    </div>
+    <details class="settings">
+      <summary>Settings &amp; what is happening</summary>
+      <div class="row">
+        <label>Resolution
+          <select id="res">
+            <option value="112" selected>112 px · fast (≈4× faster)</option>
+            <option value="224">224 px · accurate</option>
+          </select></label>
+        <label>Engine
+          <select id="engine">
+            <option value="wasm" selected>CPU · WebAssembly · int8 (24 MB)</option>
+            <option value="webgpu">GPU · WebGPU · fp16 (45 MB)</option>
+          </select></label>
+      </div>
+      <p class="note">Each camera frame goes through a frozen DINOv2-S once (the slow part, shown as “backbone” above).
+        Teaching a class stores that frame's 768-dim feature (CLS + mean patch token) in a cache; the head is a nearest-class-mean
+        classifier on standardised cached features, refit after every sample in well under a millisecond.
+        Exported heads are fmht run directories (<code>head.safetensors</code> + <code>config.json</code>) that
+        <code>fmht.Predictor.load()</code> opens directly. Nothing is uploaded.</p>
+      <p class="note" id="stats"></p>
+    </details>
+  </div>
+</main>
+
+<script type="module" src="assets/cam.js"></script>
+</body>
+</html>

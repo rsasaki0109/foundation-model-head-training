@@ -2,7 +2,7 @@
 
 **Freeze a foundation model, cache its features once, and train task heads in seconds on a CPU.**
 
-[![Live demo](https://img.shields.io/badge/play-in%20your%20browser-2f6fed)](https://rsasaki0109.github.io/foundation-model-head-training/#play)
+[![Live demo](https://img.shields.io/badge/live%20demo-teach%20your%20phone%20camera-2f6fed)](https://rsasaki0109.github.io/foundation-model-head-training/cam.html)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb)
 
 <p align="center">
@@ -16,6 +16,8 @@ succeed. Over 50 unseen scenes the policy succeeds in 58% (64% of 150 with LoRA 
 
 [日本語の README はこちら](README.ja.md) · [Design notes and related work](docs/design.md) · [Project page](https://rsasaki0109.github.io/foundation-model-head-training/)
 
+> **Teach your phone camera, live:** open the [live camera demo](https://rsasaki0109.github.io/foundation-model-head-training/cam.html) on your phone, hold a button while pointing at something, and watch the head predict in real time (frozen DINOv2-S in the browser, head refit on cached features after every frame you teach).
+>
 > **Play instantly:** the [project page](https://rsasaki0109.github.io/foundation-model-head-training/#play) trains heads on 500 cached CIFAR-10 features in milliseconds and replays the 3-D robot policy, with nothing to download but 2 MB.
 > To use your own images, the [browser demo](https://rsasaki0109.github.io/foundation-model-head-training/demo.html) runs frozen
 > DINOv2-S in your browser (ONNX Runtime Web). It caches features and trains ridge, NCM and

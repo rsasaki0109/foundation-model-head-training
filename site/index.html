@@ -11,8 +11,8 @@
 <nav class="nav"><div class="wrap">
   <a class="brand" href="./">fmht<span>.</span></a>
   <div class="links">
+    <a href="cam.html"><b>Live camera</b></a>
     <a href="#play">Play</a>
-    <a href="demo.html">Your images</a>
     <a href="#quickstart">Quickstart</a>
     <a href="#benchmarks">Benchmarks</a>
     <a href="https://github.com/rsasaki0109/foundation-model-head-training">GitHub</a>
@@ -23,16 +23,29 @@
   <header class="hero">
     <div class="eyebrow">foundation-model-head-training · Apache-2.0</div>
     <h1>No GPU? Freeze the foundation model and train the head.</h1>
+    <a class="btn primary big only-mobile" href="cam.html">📱 Teach your camera, live →</a>
     <p class="lead">fmht runs a frozen backbone (DINOv2/v3, I-JEPA, V-JEPA 2, SigLIP 2, CLIP, RADIO) <b>once</b> over your data,
       stores the features in a content-addressed cache, and trains as many heads as you like on top in seconds to minutes,
       on an ordinary CPU. Image classification, multi-label, regression, segmentation and robot policies (LeRobot) use the same pipeline.</p>
     <div class="cta">
-      <a class="btn primary" href="#play">Play now ↓ <small>(nothing to install)</small></a>
-      <a class="btn" href="demo.html">Train on your own images</a>
+      <a class="btn primary" href="cam.html">📱 Teach your camera, live</a>
+      <a class="btn" href="#play">Play with cached features ↓</a>
       <a class="btn" href="https://colab.research.google.com/github/rsasaki0109/foundation-model-head-training/blob/claude/fervent-knuth-yygoyp/notebooks/quickstart.ipynb">Open in Colab</a>
       <a class="btn" href="https://github.com/rsasaki0109/foundation-model-head-training">GitHub</a>
     </div>
   </header>
+
+  <section class="camcta">
+    <div>
+      <h2>Teach your phone camera in 10 seconds</h2>
+      <p class="sub">Open the live demo on your phone, hold a button while pointing at something, then at something else.
+        A frozen DINOv2-S turns every frame into a cached feature, and a head refits on the cache in under a millisecond,
+        so the prediction updates live (about 10 fps at 112&nbsp;px on a laptop CPU). Nothing leaves your device; the head exports as an fmht run directory.</p>
+      <a class="btn primary" href="cam.html">Open the live camera demo →</a>
+      <a class="btn" href="demo.html">Step-by-step version</a>
+    </div>
+    <figure class="qr"><img src="assets/cam-qr.svg" alt="QR code for the live camera demo" width="164" height="164"><figcaption>Scan with your phone</figcaption></figure>
+  </section>
 
   <section id="play">
     <h2>Play: train a head in milliseconds</h2>
