@@ -8,6 +8,12 @@
   <meta name="description" content="Point your phone camera, hold a button to teach a class, and see live predictions. Frozen DINOv2 runs in your browser; the head trains on cached features instantly.">
   <link rel="stylesheet" href="assets/style.css">
   <link rel="stylesheet" href="assets/cam.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="fmht cam">
 </head>
 <body class="cam-page">
 <nav class="nav"><div class="wrap">
@@ -27,6 +33,7 @@
     <div class="pred" id="pred" hidden><b id="pred-label"></b><span id="pred-conf"></span></div>
     <div class="perf" id="perf"></div>
     <div class="toast" id="toast" hidden></div>
+    <div class="live-counts" id="live-counts"></div>
     <button class="flip" id="flip" title="switch camera" hidden>⟲</button>
     <div class="start" id="start">
       <h1 data-t="title">Teach your camera</h1>
@@ -48,6 +55,17 @@
       <label class="btn small"><span data-t="open">📂 Open</span><input type="file" accept=".json,application/json" hidden id="open-file"></label>
       <button class="btn small" id="reset" data-t="reset">Reset</button>
     </div>
+    <section class="log">
+      <div class="log-head"><h3 data-t="logTitle">Log</h3>
+        <button class="btn small primary" id="log-toggle"></button>
+        <button class="btn small" id="log-csv" data-t="logCsv">⬇ CSV</button>
+        <button class="btn small" id="log-clear" data-t="logClear">Clear</button></div>
+      <div class="counts" id="log-counts"></div>
+      <ol class="events" id="log-list"></ol>
+      <p class="note" data-t="logHelp"></p>
+    </section>
+    <button class="btn small" id="install" hidden data-t="install">📲 Install as app</button>
+    <p class="note" id="ios-install" hidden></p>
     <details class="settings">
       <summary data-t="settings">Settings &amp; what is happening</summary>
       <div class="row">

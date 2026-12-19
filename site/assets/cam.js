@@ -57,6 +57,11 @@ const TXT = {
     saved: (n) => `Restored your last session (${n} samples).`, save: "💾 Save / share", open: "📂 Open",
     opened: (n) => `Opened (${n} samples).`, badFile: "This file is not an fmht camera project.",
     tplConfirm: "Switching the template clears what you taught. Continue?",
+    logTitle: "Log", logStart: "● Start logging", logStop: "■ Stop", logCsv: "⬇ CSV", logClear: "Clear",
+    logHelp: "While logging, every time the judgement settles on a class (≥ 0.4 s; “unknown” ≥ 1.2 s) it is counted with a timestamp. Short wobbles are merged and background classes are not counted. Saved on this device.",
+    logEmpty: "No events yet.", logClearConfirm: "Delete the log?", total: "total",
+    install: "📲 Install as app", iosInstall: "iPhone: Safari → Share → “Add to Home Screen”. Works offline after the first load.",
+    offlineReady: "Ready to work offline.",
   },
   ja: {
     classes: ["✊ グー", "✋ パー", "✌️ チョキ"],
@@ -99,6 +104,11 @@ const TXT = {
     saved: (n) => `前回の続きを読み込みました（${n} 枚）。`, save: "💾 保存・共有", open: "📂 開く",
     opened: (n) => `読み込みました（${n} 枚）。`, badFile: "fmht カメラのプロジェクトファイルではありません。",
     tplConfirm: "用途を切り替えると、教えた内容がリセットされます。よろしいですか？",
+    logTitle: "記録", logStart: "● 記録開始", logStop: "■ 記録停止", logCsv: "⬇ CSV", logClear: "消去",
+    logHelp: "記録中は、判定があるクラスに 0.4 秒以上（「不明」は 1.2 秒以上）落ち着くたびに、時刻つきで 1 件数えます。一瞬の揺れはまとめ、背景クラスは数えません。記録はこの端末に保存されます。",
+    logEmpty: "まだ記録はありません。", logClearConfirm: "記録を消去しますか？", total: "合計",
+    install: "📲 アプリとして追加", iosInstall: "iPhone: Safari の共有ボタン → 「ホーム画面に追加」。一度開けば電波がなくても動きます。",
+    offlineReady: "オフラインでも使える準備ができました。",
   },
 };
 const t = (k, ...a) => { const v = TXT[LANG][k]; return typeof v === "function" ? v(...a) : v; };
@@ -267,7 +277,7 @@ async function loop() {
     const rec = S.recording;
     const { f, thumb } = await featureOf(v, v.videoWidth, v.videoHeight);
     if (rec >= 0 && S.recording === rec && S.classes[rec]) addSample(rec, f, thumb);
-    else showPrediction(predict(f));
+    else { showPrediction(predict(f)); logTick(); }
     $("perf").textContent = `backbone ${S.msEma.toFixed(0)} ms · ${(1000 / Math.max(S.msEma, 1)).toFixed(1)} fps · ${S.size}px`;
     await new Promise((r) => requestAnimationFrame(r));
   }
@@ -384,6 +394,8 @@ function showPrediction(p) {
   $("pred-conf").textContent = unknown ? "" : `${(100 * smooth[k]).toFixed(0)}%`;
   setProbs(smooth);
   alarm(!unknown && smooth[k] > 0.7 && S.classes[k].alert ? k : -1);
+  S.lastKey = unknown || smooth[k] < 0.6 ? "?" : k;
+  S.lastConf = unknown ? 0 : smooth[k];
 }
 
 // sound + vibration when an alarm class becomes the stable prediction
@@ -491,6 +503,68 @@ function exportHead() {
   return { config, weights };
 }
 
+// ------------------------------------------------------------------ event log
+// An event = the judgement settles on a class for >= 0.4 s. Background classes end events but are not counted.
+const LOG = { on: false, events: [], seg: null, cand: null };
+const MIN_MS = 400, UNKNOWN_MS = 1200, MERGE_MS = 1500;
+function keyName(key) { return key === "?" ? t("unknown") : S.classes[key]?.name ?? "?"; }
+function logTick() {
+  if (!LOG.on) return;
+  const now = Date.now(), key = S.lastKey;
+  if (LOG.seg && LOG.seg.key === key) { LOG.seg.end = now; LOG.seg.n++; LOG.seg.conf += S.lastConf; if (LOG.seg.ev) updateEvent(LOG.seg); LOG.cand = null; return; }
+  if (!LOG.cand || LOG.cand.key !== key) { LOG.cand = { key, since: now }; return; }
+  if (now - LOG.cand.since < (key === "?" ? UNKNOWN_MS : MIN_MS)) return;
+  // a new settled segment
+  LOG.seg = { key, start: LOG.cand.since, end: now, n: 1, conf: S.lastConf, ev: null };
+  LOG.cand = null;
+  const c = key === "?" ? null : S.classes[key];
+  if (c && c.bg) return;
+  // the same label coming back after a short wobble continues the previous event instead of counting twice
+  const last = LOG.events[LOG.events.length - 1];
+  if (last && last.label === keyName(key) && LOG.seg.start - last.end < MERGE_MS) { LOG.seg.ev = last; LOG.seg.n = 0; LOG.seg.conf = 0; return; }
+  const ev = { start: LOG.seg.start, end: now, label: keyName(key), color: c ? c.color : "#555b66", alert: !!(c && c.alert), conf: S.lastConf,
+    thumb: !c || c.alert ? thumbOf() : null };
+  LOG.events.push(ev);
+  LOG.seg.ev = ev;
+  renderLog(); saveLog();
+}
+function updateEvent(seg) { seg.ev.end = seg.end; if (seg.n) seg.ev.conf = Math.max(seg.ev.conf, seg.conf / seg.n); saveLogSoon(); }
+let logTimer = null;
+function saveLogSoon() { clearTimeout(logTimer); logTimer = setTimeout(saveLog, 2000); }
+function saveLog() { idbPut("log", { on: LOG.on, events: LOG.events }).catch(() => {}); }
+const hhmmss = (ms) => new Date(ms).toLocaleTimeString(LANG === "ja" ? "ja-JP" : "en-GB", { hour12: false });
+function renderLog() {
+  $("log-toggle").textContent = LOG.on ? t("logStop") : t("logStart");
+  $("log-toggle").classList.toggle("primary", !LOG.on);
+  $("viewport").classList.toggle("logging", LOG.on);
+  const counts = new Map();
+  LOG.events.forEach((e) => { const c = counts.get(e.label) || { n: 0, color: e.color }; c.n++; counts.set(e.label, c); });
+  const chips = [...counts].map(([l, c]) => `<span class="cnt" style="--c:${c.color}">${esc(l)} <b>${c.n}</b></span>`).join("");
+  $("log-counts").innerHTML = chips ? `${chips}<span class="cnt total">${t("total")} <b>${LOG.events.length}</b></span>` : `<span class="muted">${t("logEmpty")}</span>`;
+  $("live-counts").innerHTML = LOG.on ? `<span class="dot">●</span>` + [...counts].map(([l, c]) => `<span style="--c:${c.color}">${esc(l)} ${c.n}</span>`).join("") : "";
+  $("log-list").innerHTML = LOG.events.slice(-8).reverse().map((e) => `<li style="--c:${e.color}">
+    <time>${hhmmss(e.start)}</time><b>${esc(e.label)}</b><span>${((e.end - e.start) / 1000).toFixed(1)} s</span>
+    ${e.thumb ? `<img src="${e.thumb}" alt="">` : ""}</li>`).join("");
+}
+function toCsv() {
+  const iso = (ms) => new Date(ms).toISOString();
+  const rows = [["start", "end", "duration_s", "label", "confidence", "alert"]];
+  LOG.events.forEach((e) => rows.push([iso(e.start), iso(e.end), ((e.end - e.start) / 1000).toFixed(2), e.label, e.conf.toFixed(3), e.alert ? 1 : 0]));
+  return "\uFEFF" + rows.map((r) => r.map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v)).join(",")).join("\r\n") + "\r\n";
+}
+async function shareOrDownload(file) {
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: file.name }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+}
+function exportCsv() {
+  const d = new Date(), pad = (x) => String(x).padStart(2, "0");
+  const name = `fmht-log-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.csv`;
+  return shareOrDownload(new File([toCsv()], name, { type: "text/csv" }));
+}
+
 // ------------------------------------------------------------------ persistence (IndexedDB) and project files
 const DB = "fmht-cam", KEY = "project";
 function idb() {
@@ -531,12 +605,7 @@ async function saveFile() {
   const snap = snapshot();
   snap.classes = snap.classes.map((c) => ({ ...c, feats: c.feats.map(b64) }));
   const name = `fmht-camera-${new Date().toISOString().slice(0, 10)}.json`;
-  const file = new File([JSON.stringify(snap)], name, { type: "application/json" });
-  if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: "fmht camera project" }); return; } catch (e) { if (e.name === "AbortError") return; }
-  }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(file); a.download = name; a.click();
+  return shareOrDownload(new File([JSON.stringify(snap)], name, { type: "application/json" }));
 }
 async function openFile(file) {
   try {
@@ -592,6 +661,19 @@ $("reset").onclick = () => { S.classes.forEach((c) => { c.feats = []; c.thumbs =
 $("save").onclick = saveFile;
 $("open-file").onchange = (e) => e.target.files[0] && openFile(e.target.files[0]);
 $("sens").onchange = () => { S.sens = +$("sens").value; save(); };
+$("log-toggle").onclick = () => { LOG.on = !LOG.on; LOG.seg = LOG.cand = null; renderLog(); saveLog(); };
+$("log-csv").onclick = exportCsv;
+$("log-clear").onclick = () => { if (LOG.events.length && !confirm(t("logClearConfirm"))) return; LOG.events = []; LOG.seg = null; renderLog(); saveLog(); };
+
+// ------------------------------------------------------------------ installable, offline (PWA)
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js").catch((e) => console.warn("service worker", e));
+}
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("install").hidden = false; });
+$("install").onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("install").hidden = true; };
+$("ios-install").textContent = t("iosInstall");
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone) $("ios-install").hidden = false;
 $("export").onclick = exportHead;
 $("test-photo").onchange = (e) => e.target.files[0] && testPhoto(e.target.files[0]);
 $("res").onchange = () => {
@@ -623,8 +705,10 @@ renderSens();
   const n = snap?.classes?.reduce((a, c) => a + c.feats.length, 0) || 0;
   if (n && restore(snap)) toast(t("saved", n));
   else applyTemplate(new URLSearchParams(location.search).get("t") || "inspect");
+  try { const lg = await idbGet("log"); if (lg) { LOG.events = lg.events || []; LOG.on = !!lg.on; } } catch {}
+  renderLog();
   loadBackbone().catch((e) => status(t("loadErr") + e.message, 0));
 })();
 
 // hooks for automated tests
-window.fmhtCam = { S, featureOf, addSample, predict, exportHead, loadBackbone, applyTemplate, snapshot, openFile, idbGet };
+window.fmhtCam = { S, LOG, toCsv, featureOf, addSample, predict, exportHead, loadBackbone, applyTemplate, snapshot, openFile, idbGet };

@@ -15,7 +15,7 @@
 [English README](README.md) · [設計・関連研究](docs/design.md) · [プロジェクトページ](https://rsasaki0109.github.io/foundation-model-head-training/)
 
 > **インストール不要で試せます。**
-> **スマホのカメラでリアルタイムに:** [ライブカメラデモ](https://rsasaki0109.github.io/foundation-model-head-training/cam.html)をスマホで開き、用途（検品 OK / NG とアラーム・仕分け・在席チェック）を選んで、ボタンを押している間カメラに見せるだけで教えられ、離すとその場で判定が始まります（凍結 DINOv2-S をブラウザで実行し、教えた特徴のキャッシュでヘッドを毎フレーム再学習）。
+> **スマホのカメラでリアルタイムに:** [ライブカメラデモ](https://rsasaki0109.github.io/foundation-model-head-training/cam.html)をスマホで開き、用途（検品 OK / NG とアラーム・仕分け・在席チェック）を選んで（判定の記録と CSV 書き出し、ホーム画面に追加すればオフラインでも動作）、ボタンを押している間カメラに見せるだけで教えられ、離すとその場で判定が始まります（凍結 DINOv2-S をブラウザで実行し、教えた特徴のキャッシュでヘッドを毎フレーム再学習）。
 >
 > **すぐ遊べる:** [プロジェクトページ](https://rsasaki0109.github.io/foundation-model-head-training/#play)では、キャッシュ済みの CIFAR-10 特徴 500 枚でヘッドを数ミリ秒で学習でき、3D ロボット方策の実ロールアウトも再生できます（ダウンロードは約 2 MB のみ）。
 > 自分の画像で試すなら、[ブラウザデモ](https://rsasaki0109.github.io/foundation-model-head-training/demo.html)では、凍結した DINOv2-S がブラウザ内（ONNX Runtime Web）で動きます。
