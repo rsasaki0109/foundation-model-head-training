@@ -18,8 +18,8 @@ const tag = (c) => `<b class="ctag" style="--c:${c.color}">${esc(c.name)}</b>`;
 const TXT = {
   en: {
     classes: ["✊ rock", "✋ paper", "✌️ scissors"],
-    title: "Teach your camera",
-    intro: "Show something to the camera and <b>keep pressing</b> a class button. Release, and it starts recognising it live. Everything stays on your device.",
+    title: "Teach your phone camera",
+    intro: "Inspection (OK / NG), sorting, presence checks: show examples to the camera while <b>pressing</b> a button, and it judges live. No server, no GPU; nothing leaves your device.",
     start: "▶ Start camera", photos: "or use photos",
     hold: "Hold to teach", holding: "teaching…",
     addClass: "+ class", testPhoto: "Test a photo", reset: "Reset", export: "Export head",
@@ -36,11 +36,32 @@ const TXT = {
     resConfirm: "Changing the resolution changes the features, so the cache is cleared. Continue?",
     photoPred: (n, p) => `photo · predicted “${n}” (${p}%)`, otherLang: "日本語", otherCode: "ja",
     none: "no samples yet", home: "Home", stepdemo: "Step-by-step demo",
+    useFor: "Use for",
+    templates: {
+      inspect: { label: "Inspection (OK / NG)", classes: [["✅ OK", "ok"], ["❌ NG", "alert"], ["⬜ empty", "bg"]],
+        ex: ["a good part", "a defective part (scratch, dirt, missing piece)", "the empty table / background"] },
+      sort: { label: "Sorting", classes: [["📦 A"], ["📦 B"], ["📦 C"], ["⬜ empty", "bg"]],
+        ex: ["an item of type A", "an item of type B", "an item of type C", "the empty background"] },
+      presence: { label: "Presence", classes: [["🙂 present"], ["⬜ absent", "bg"]],
+        ex: ["a person (or the thing) in place", "the empty spot"] },
+      rps: { label: "Rock-paper-scissors", classes: [["✊ rock"], ["✋ paper"], ["✌️ scissors"]],
+        ex: ["✊ a fist", "✋ an open hand", "✌️ two fingers"] },
+      free: { label: "Custom", classes: [["class 1"], ["class 2"]], ex: ["the first thing", "something different"] },
+    },
+    stepN: (i, n, ex, c) => `<span class="n">${i}</span><span>Show <b>${esc(ex)}</b> to the camera and <b>keep pressing</b> ${tag(c)}'s “Hold to teach” for 2–3 s${n > 1 ? " (move the camera a little for variety)" : ""}.</span>`,
+    stepMore: (ex, c) => `<span class="n">✓</span><span>Judging live. Next, show <b>${esc(ex)}</b> and hold ${tag(c)} (more accurate).</span>`,
+    stepDone: `<span class="n">✓</span><span>Ready (saved on this device). When it is wrong, show that view and <b>hold the correct button</b>. “❓ unknown” = looks like none of the classes.</span>`,
+    unknown: "❓ unknown", unknownSens: "“Unknown” detection",
+    sens: ["off", "lenient", "normal", "strict"],
+    alertTip: "alarm (sound + vibration) when this is detected",
+    saved: (n) => `Restored your last session (${n} samples).`, save: "💾 Save / share", open: "📂 Open",
+    opened: (n) => `Opened (${n} samples).`, badFile: "This file is not an fmht camera project.",
+    tplConfirm: "Switching the template clears what you taught. Continue?",
   },
   ja: {
     classes: ["✊ グー", "✋ パー", "✌️ チョキ"],
-    title: "カメラに教えてみよう",
-    intro: "カメラに見せながらクラスのボタンを<b>押しっぱなし</b>にするだけ。指を離すと、その場でリアルタイムに見分け始めます。画像は端末の外に出ません。",
+    title: "スマホのカメラに教えて判定",
+    intro: "検品（OK / NG）・仕分け・在席チェックなど。カメラに見せながらボタンを<b>押しっぱなし</b>にして教えると、その場でリアルタイムに判定します。サーバーも GPU も不要、画像は端末の外に出ません。",
     start: "▶ カメラを起動", photos: "写真で試す",
     hold: "押して教える", holding: "覚えてる…",
     addClass: "＋ クラス追加", testPhoto: "写真で判定", reset: "リセット", export: "ヘッドを書き出す",
@@ -57,10 +78,31 @@ const TXT = {
     resConfirm: "解像度を変えると特徴が変わるので、教えた内容がリセットされます。よろしいですか？",
     photoPred: (n, p) => `写真 · 判定「${n}」(${p}%)`, otherLang: "English", otherCode: "en",
     none: "まだ未学習", home: "ホーム", stepdemo: "手順つきデモ",
+    useFor: "用途",
+    templates: {
+      inspect: { label: "検品 (OK / NG)", classes: [["✅ OK", "ok"], ["❌ NG", "alert"], ["⬜ 何もない", "bg"]],
+        ex: ["良品", "不良品（キズ・汚れ・欠け）", "何も置いていない台・背景"] },
+      sort: { label: "仕分け", classes: [["📦 A"], ["📦 B"], ["📦 C"], ["⬜ 何もない", "bg"]],
+        ex: ["品目 A", "品目 B", "品目 C", "何も置いていない背景"] },
+      presence: { label: "在席チェック", classes: [["🙂 いる"], ["⬜ いない", "bg"]],
+        ex: ["人（または物）がいる状態", "誰もいない状態"] },
+      rps: { label: "じゃんけん", classes: [["✊ グー"], ["✋ パー"], ["✌️ チョキ"]],
+        ex: ["✊ グーの手", "✋ パーの手", "✌️ チョキの手"] },
+      free: { label: "自由", classes: [["クラス 1"], ["クラス 2"]], ex: ["1つ目のもの", "違うもの"] },
+    },
+    stepN: (i, n, ex, c) => `<span class="n">${i}</span><span><b>${esc(ex)}</b>をカメラに映して、${tag(c)} の「押して教える」を<b> 2〜3 秒押しっぱなし</b>${n > 1 ? "（少しずつ角度を変えるとより正確）" : ""}。</span>`,
+    stepMore: (ex, c) => `<span class="n">✓</span><span>判定中。次は<b>${esc(ex)}</b>を映して ${tag(c)} を長押し（より正確に）。</span>`,
+    stepDone: `<span class="n">✓</span><span>準備完了（自動保存済み）。間違えたら、その状態を映したまま<b>正しいボタンを長押し</b>で追加学習。どれにも似ていないと「❓ 不明」。</span>`,
+    unknown: "❓ 不明", unknownSens: "「不明」判定",
+    sens: ["オフ", "ゆるめ", "ふつう", "きびしめ"],
+    alertTip: "これを検出したら音と振動で知らせる",
+    saved: (n) => `前回の続きを読み込みました（${n} 枚）。`, save: "💾 保存・共有", open: "📂 開く",
+    opened: (n) => `読み込みました（${n} 枚）。`, badFile: "fmht カメラのプロジェクトファイルではありません。",
+    tplConfirm: "用途を切り替えると、教えた内容がリセットされます。よろしいですか？",
   },
 };
 const t = (k, ...a) => { const v = TXT[LANG][k]; return typeof v === "function" ? v(...a) : v; };
-const DEFAULT_CLASSES = t("classes");
+const SENS_DELTA = [null, 0.12, 0.07, 0.03]; // margin below the 10th percentile of a class's own similarities
 const MAX_PER_CLASS = 200;
 
 const $ = (id) => document.getElementById(id);
@@ -169,9 +211,20 @@ function fitHead() {
   const med = Float64Array.from(st.sd).sort()[st.sd.length >> 1];
   for (let j = 0; j < st.sd.length; j++) st.sd[j] = Math.max(st.sd[j], 0.5 * med);
   const { W, b } = H.fitNCM(H.standardize(X, st), y, used.length);
-  S.head = { W, b, st, idx: used.map(([, i]) => i), n: X.length };
+  // "unknown": cosine similarity of the raw feature to the predicted class's prototype,
+  // compared with the 10th percentile of that class's own samples
+  const protos = used.map(([c]) => unit(meanOf(c.feats)));
+  const q10 = used.map(([c], k) => {
+    const sims = c.feats.map((f) => dot(unit(f), protos[k])).sort((a, b) => a - b);
+    return sims[Math.floor(0.1 * (sims.length - 1))];
+  });
+  S.head = { W, b, st, protos, q10, idx: used.map(([, i]) => i), n: X.length };
   S.dirty = false;
 }
+
+function meanOf(F) { const m = new Float64Array(F[0].length); F.forEach((f) => f.forEach((v, j) => (m[j] += v / F.length))); return m; }
+function unit(v) { let n = 0; for (const x of v) n += x * x; n = Math.sqrt(n) || 1; return Float64Array.from(v, (x) => x / n); }
+function dot(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
 
 function predict(f) {
   if (S.dirty) fitHead();
@@ -180,6 +233,9 @@ function predict(f) {
   const p = H.softmax(H.linearPredict(S.head.W, S.head.b, z));
   const full = new Float64Array(S.classes.length);
   S.head.idx.forEach((ci, k) => (full[ci] = p[k]));
+  const k = p.indexOf(Math.max(...p));
+  const delta = SENS_DELTA[S.sens];
+  full.unknown = delta != null && dot(unit(f), S.head.protos[k]) < S.head.q10[k] - delta;
   return full;
 }
 
@@ -238,6 +294,7 @@ function addSample(ci, f, thumb) {
   renderClass(ci);
   updateMeta();
   if (S.recording === ci) showRec();
+  save();
 }
 
 // ------------------------------------------------------------------ UI
@@ -247,10 +304,12 @@ function status(msg, frac, done) {
   $("viewport").classList.toggle("ready", !!done);
 }
 
-function addClass(name) {
+function addClass(name, flag = "", ex = "") {
   const i = S.classes.length;
-  S.classes.push({ name: name || `class ${i + 1}`, color: PALETTE[i % PALETTE.length], feats: [], thumbs: [] });
+  S.classes.push({ name: name || `${LANG === "ja" ? "クラス" : "class"} ${i + 1}`, color: flag === "bg" ? "#6b7280" : flag === "ok" ? "#2fa84f" : flag === "alert" ? "#e0453a" : PALETTE[i % PALETTE.length],
+    alert: flag === "alert", bg: flag === "bg", ex, feats: [], thumbs: [] });
   renderClasses();
+  save();
 }
 
 function renderClasses() {
@@ -263,17 +322,19 @@ function renderClasses() {
     el.innerHTML = `
       <div class="top">
         <input value="${c.name.replace(/"/g, "&quot;")}" aria-label="class name" spellcheck="false">
-        <button class="mini" title="remove class">✕</button>
+        <button class="mini bell${c.alert ? " on" : ""}" title="${esc(t("alertTip"))}">🔔</button>
+        <button class="mini del" title="remove class">✕</button>
       </div>
       <div class="prob"><div></div><span></span></div>
       <div class="trow"><div class="thumbs"></div>
         <label class="mini" title="add photos from your gallery">＋🖼<input type="file" accept="image/*" multiple hidden></label></div>
       <button class="hold"><span class="lbl">${t("hold")}</span><span class="count"></span></button>`;
     const inp = el.querySelector("input");
-    inp.oninput = () => { c.name = inp.value; updateMeta(); };
-    el.querySelector("button.mini").onclick = () => {
-      S.classes.splice(ci, 1); S.dirty = true; S.recording = -1; renderClasses(); updateMeta();
+    inp.oninput = () => { c.name = inp.value; updateMeta(); save(); };
+    el.querySelector("button.del").onclick = () => {
+      S.classes.splice(ci, 1); S.dirty = true; S.recording = -1; renderClasses(); updateMeta(); save();
     };
+    el.querySelector("button.bell").onclick = (e) => { c.alert = !c.alert; e.currentTarget.classList.toggle("on", c.alert); save(); };
     el.querySelector("input[type=file]").onchange = (e) => addPhotos(ci, e.target.files);
     const hold = el.querySelector(".hold");
     const on = (e) => {
@@ -311,14 +372,34 @@ function renderClass(ci, el = $("classes").children[ci]) {
 let smooth = null;
 function showPrediction(p) {
   const pred = $("pred");
-  if (!p) { pred.hidden = true; smooth = null; setProbs(null); return; }
+  if (!p) { pred.hidden = true; smooth = null; setProbs(null); alarm(-1); return; }
   smooth = smooth && smooth.length === p.length ? smooth.map((s, i) => 0.5 * s + 0.5 * p[i]) : Array.from(p);
+  S.unkEma = 0.5 * (S.unkEma || 0) + 0.5 * (p.unknown ? 1 : 0);
   const k = smooth.indexOf(Math.max(...smooth));
+  const unknown = S.unkEma > 0.5;
   pred.hidden = false;
-  pred.style.setProperty("--c", S.classes[k].color);
-  $("pred-label").textContent = S.classes[k].name;
-  $("pred-conf").textContent = `${(100 * smooth[k]).toFixed(0)}%`;
+  pred.classList.toggle("unknown", unknown);
+  pred.style.setProperty("--c", unknown ? "#555b66" : S.classes[k].color);
+  $("pred-label").textContent = unknown ? t("unknown") : S.classes[k].name;
+  $("pred-conf").textContent = unknown ? "" : `${(100 * smooth[k]).toFixed(0)}%`;
   setProbs(smooth);
+  alarm(!unknown && smooth[k] > 0.7 && S.classes[k].alert ? k : -1);
+}
+
+// sound + vibration when an alarm class becomes the stable prediction
+let audio = null;
+function alarm(k) {
+  const vp = $("viewport");
+  vp.classList.toggle("alarm", k >= 0);
+  if (k < 0 || S.alarmed === k) { if (k < 0) S.alarmed = -1; return; }
+  S.alarmed = k;
+  navigator.vibrate?.([180, 80, 180]);
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = "square"; o.frequency.value = 880; g.gain.value = 0.08;
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.25);
+  } catch {}
 }
 function setProbs(p) {
   [...$("classes").children].forEach((el, i) => {
@@ -334,11 +415,16 @@ function updateMeta() {
   const used = S.classes.filter((c) => c.feats.length).length;
   $("export").disabled = used < 2;
   if (!S.tooShort) {
-    const empty = S.classes.find((c) => !c.feats.length) || S.classes[0];
-    const step = used >= 2 ? 3 : used === 1 ? 2 : 1;
-    $("hint").innerHTML = step === 3 ? t("step3") : t(`step${step}`, empty);
+    const ei = S.classes.findIndex((c) => !c.feats.length);
+    const empty = S.classes[ei];
+    const ex = (c, i) => c.ex || (LANG === "ja" ? `「${c.name}」にあたるもの` : `what “${c.name}” means`);
+    let html, step;
+    if (!empty) { html = t("stepDone"); step = "done"; }
+    else if (used >= 2) { html = t("stepMore", ex(empty, ei), empty); step = "more"; }
+    else { html = t("stepN", ei + 1, used, ex(empty, ei), empty); step = "teach"; }
+    $("hint").innerHTML = html;
     $("hint").dataset.step = step;
-    [...$("classes").children].forEach((el, i) => el.classList.toggle("next", step < 3 && S.classes[i] === empty));
+    [...$("classes").children].forEach((el, i) => el.classList.toggle("next", !!empty && i === ei));
   }
   $("stats").textContent = `${n} cached features (${((n * 2 * DIM * 4) / 1024).toFixed(0)} KB) · ${S.forward} backbone passes · ` +
     `head refits on every new sample; the backbone never trains.`;
@@ -374,7 +460,7 @@ async function testPhoto(file) {
   vp.style.backgroundImage = `url(${im.src})`;
   vp.classList.add("photo");
   $("start").hidden = true;
-  $("perf").textContent = t("photoPred", S.classes[k].name, (100 * p[k]).toFixed(0));
+  $("perf").textContent = p.unknown ? t("photoPred", t("unknown"), "–") : t("photoPred", S.classes[k].name, (100 * p[k]).toFixed(0));
 }
 
 function camError(e) {
@@ -405,12 +491,107 @@ function exportHead() {
   return { config, weights };
 }
 
+// ------------------------------------------------------------------ persistence (IndexedDB) and project files
+const DB = "fmht-cam", KEY = "project";
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbGet(k) { const d = await idb(); return new Promise((res) => { const q = d.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); }
+async function idbPut(k, v) { const d = await idb(); return new Promise((res) => { const tx = d.transaction("kv", "readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = res; tx.onerror = res; }); }
+
+function snapshot() {
+  return { app: "fmht-cam", version: 1, template: S.template, size: S.size, engine: S.engine || $("engine").value, sens: S.sens,
+    classes: S.classes.map(({ name, color, alert, bg, ex, feats, thumbs }) => ({ name, color, alert, bg, ex, feats, thumbs })) };
+}
+function restore(snap) {
+  if (!snap || snap.app !== "fmht-cam") return false;
+  S.template = snap.template || "free";
+  S.sens = snap.sens ?? 2;
+  if (snap.size && snap.size !== S.size) { S.size = snap.size; $("res").value = String(S.size); }
+  S.classes = snap.classes.map((c) => ({ ...c, feats: c.feats.map((f) => (f instanceof Float32Array ? f : Float32Array.from(f))), thumbs: c.thumbs || [] }));
+  S.dirty = true;
+  renderTemplates(); renderClasses(); renderSens();
+  return true;
+}
+let saveTimer = null;
+function save() {
+  if (S.restoring) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => idbPut(KEY, snapshot()).catch(() => {}), 600);
+}
+
+function b64(f32) { const u = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); }
+function unb64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Float32Array(u.buffer); }
+
+async function saveFile() {
+  const snap = snapshot();
+  snap.classes = snap.classes.map((c) => ({ ...c, feats: c.feats.map(b64) }));
+  const name = `fmht-camera-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([JSON.stringify(snap)], name, { type: "application/json" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: "fmht camera project" }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file); a.download = name; a.click();
+}
+async function openFile(file) {
+  try {
+    const snap = JSON.parse(await file.text());
+    snap.classes = snap.classes.map((c) => ({ ...c, feats: c.feats.map(unb64) }));
+    if (!restore(snap)) throw new Error();
+    save();
+    toast(t("opened", S.classes.reduce((a, c) => a + c.feats.length, 0)));
+  } catch { alert(t("badFile")); }
+}
+function toast(msg) {
+  const el = $("toast"); el.textContent = msg; el.hidden = false;
+  clearTimeout(S.toastTimer); S.toastTimer = setTimeout(() => (el.hidden = true), 3500);
+}
+
+// ------------------------------------------------------------------ templates and sensitivity
+function applyTemplate(id) {
+  S.template = id;
+  const tp = t("templates")[id];
+  S.classes = [];
+  S.restoring = true;
+  tp.classes.forEach(([name, flag], i) => addClass(name, flag, tp.ex[i]));
+  S.restoring = false;
+  S.dirty = true; showPrediction(null);
+  renderTemplates(); save();
+}
+function renderTemplates() {
+  const box = $("templates");
+  box.innerHTML = `<span class="lbl">${t("useFor")}</span>`;
+  Object.entries(t("templates")).forEach(([id, tp]) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (S.template === id ? " on" : "");
+    b.textContent = tp.label;
+    b.onclick = () => {
+      if (S.template === id) return;
+      if (S.classes.some((c) => c.feats.length) && !confirm(t("tplConfirm"))) return;
+      applyTemplate(id);
+    };
+    box.appendChild(b);
+  });
+}
+function renderSens() {
+  const sel = $("sens");
+  sel.innerHTML = t("sens").map((l, i) => `<option value="${i}"${i === S.sens ? " selected" : ""}>${l}</option>`).join("");
+}
+
 // ------------------------------------------------------------------ wiring
 $("start-btn").onclick = () => startCamera().catch(camError);
 $("photo-only-input").onchange = (e) => { $("start").hidden = true; addPhotos(0, e.target.files); };
 $("flip").onclick = () => { S.facing = S.facing === "user" ? "environment" : "user"; startCamera().catch(camError); };
 $("add-class").onclick = () => addClass();
-$("reset").onclick = () => { S.classes.forEach((c) => { c.feats = []; c.thumbs = []; }); S.dirty = true; renderClasses(); showPrediction(null); };
+$("reset").onclick = () => { S.classes.forEach((c) => { c.feats = []; c.thumbs = []; }); S.dirty = true; renderClasses(); showPrediction(null); save(); };
+$("save").onclick = saveFile;
+$("open-file").onchange = (e) => e.target.files[0] && openFile(e.target.files[0]);
+$("sens").onchange = () => { S.sens = +$("sens").value; save(); };
 $("export").onclick = exportHead;
 $("test-photo").onchange = (e) => e.target.files[0] && testPhoto(e.target.files[0]);
 $("res").onchange = () => {
@@ -433,8 +614,17 @@ document.querySelectorAll("[data-t]").forEach((el) => (el.innerHTML = t(el.datas
 const lb = $("lang");
 lb.textContent = t("otherLang");
 lb.onclick = (e) => { e.preventDefault(); localStorage.setItem("fmht-lang", t("otherCode")); location.search = ""; location.reload(); };
-DEFAULT_CLASSES.forEach((n) => addClass(n));
-loadBackbone().catch((e) => status(t("loadErr") + e.message, 0));
+$("unknown-lbl").textContent = t("unknownSens");
+S.sens = 2;
+renderSens();
+(async () => {
+  let snap = null;
+  try { snap = await idbGet(KEY); } catch {}
+  const n = snap?.classes?.reduce((a, c) => a + c.feats.length, 0) || 0;
+  if (n && restore(snap)) toast(t("saved", n));
+  else applyTemplate(new URLSearchParams(location.search).get("t") || "inspect");
+  loadBackbone().catch((e) => status(t("loadErr") + e.message, 0));
+})();
 
 // hooks for automated tests
-window.fmhtCam = { S, featureOf, addSample, predict, exportHead, loadBackbone };
+window.fmhtCam = { S, featureOf, addSample, predict, exportHead, loadBackbone, applyTemplate, snapshot, openFile, idbGet };

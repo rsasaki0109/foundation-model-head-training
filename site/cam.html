@@ -26,6 +26,7 @@
     <div class="rec" id="rec" hidden></div>
     <div class="pred" id="pred" hidden><b id="pred-label"></b><span id="pred-conf"></span></div>
     <div class="perf" id="perf"></div>
+    <div class="toast" id="toast" hidden></div>
     <button class="flip" id="flip" title="switch camera" hidden>⟲</button>
     <div class="start" id="start">
       <h1 data-t="title">Teach your camera</h1>
@@ -37,17 +38,20 @@
   </div>
 
   <div class="panel">
+    <div class="templates chips" id="templates"></div>
     <div class="hint" id="hint"></div>
     <div class="classes" id="classes"></div>
     <div class="row tools">
       <button class="btn small" id="add-class" data-t="addClass">+ class</button>
       <label class="btn small"><span data-t="testPhoto">Test a photo</span><input type="file" accept="image/*" hidden id="test-photo"></label>
+      <button class="btn small" id="save" data-t="save">💾 Save / share</button>
+      <label class="btn small"><span data-t="open">📂 Open</span><input type="file" accept=".json,application/json" hidden id="open-file"></label>
       <button class="btn small" id="reset" data-t="reset">Reset</button>
-      <button class="btn small" id="export" disabled data-t="export">Export head</button>
     </div>
     <details class="settings">
       <summary data-t="settings">Settings &amp; what is happening</summary>
       <div class="row">
+        <label><span id="unknown-lbl">“Unknown” detection</span><select id="sens"></select></label>
         <label>Resolution
           <select id="res">
             <option value="112" selected>112 px · fast (≈4× faster)</option>
@@ -65,6 +69,8 @@
         Exported heads are fmht run directories (<code>head.safetensors</code> + <code>config.json</code>) that
         <code>fmht.Predictor.load()</code> opens directly. Nothing is uploaded.</p>
       <p class="note" id="stats"></p>
+      <button class="btn small" id="export" disabled data-t="export">Export head</button>
+      <span class="note">→ <code>fmht.Predictor.load()</code> (Python)</span>
     </details>
   </div>
 </main>
