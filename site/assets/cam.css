@@ -118,3 +118,18 @@
 .live-counts span { background: rgba(0, 0, 0, .55); color: #fff; border-left: 4px solid var(--c); border-radius: 6px; padding: 2px 8px; font: 600 .85rem/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .live-counts .dot { border: 0; color: #ff5a4e; animation: blink .8s infinite alternate; background: transparent; padding: 0; }
 #install { margin-top: 12px; }
+
+/* modes */
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+.modes button { border: 0; padding: 11px 6px; font: 600 .98rem inherit; background: var(--panel); color: var(--muted); cursor: pointer; }
+.modes button.on { background: var(--accent); color: #fff; }
+.autohint { margin: 0 0 10px; font-size: .92rem; color: var(--ink); }
+.top5 { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.top5 li { display: grid; grid-template-columns: minmax(0, 1fr) 30% 3.2em; gap: 8px; align-items: center; font-size: .92rem; }
+.top5 .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top5 small, .pred small { color: var(--muted); font-weight: 400; margin-left: 4px; font-size: .8em; }
+.pred small { color: rgba(255, 255, 255, .8); display: block; margin: 0; font-size: .9rem; }
+.top5 .bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+.top5 .bar i { display: block; height: 100%; background: var(--accent); }
+.top5 b { text-align: right; font-variant-numeric: tabular-nums; }
+.mode-auto .viewport::after { display: none; }

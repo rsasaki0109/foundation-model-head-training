@@ -89,6 +89,50 @@ def build_robot(run_dir: str, scenes: int, seed: int, size: int, every: int, exe
     (OUT / "robot.json").write_text(json.dumps(meta))
 
 
+def build_imagenet(work: str) -> None:
+    """Ready-made head for the live camera page: DINOv2 ViT-S/14's official ImageNet-1k linear head
+    (input = CLS + mean patch token, 768 -> 1000), int8 per row, with English + Japanese labels
+    (Japanese WordNet via OMW 1.4, the rest from scripts/imagenet_ja_extra.txt)."""
+    import collections
+    import io
+    import urllib.request
+    import zipfile
+
+    import torch
+
+    def get(url: str) -> bytes:
+        with urllib.request.urlopen(url) as r:  # noqa: S310 (fixed public URLs)
+            return r.read()
+
+    work_dir = Path(work)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    head = work_dir / "dinov2_vits14_linear_head.pth"
+    if not head.exists():
+        head.write_bytes(get("https://dl.fbaipublicfiles.com/dinov2/dinov2_vits14/dinov2_vits14_linear_head.pth"))
+    idx = json.loads(get("https://s3.amazonaws.com/deep-learning-models/image-models/imagenet_class_index.json"))
+    simple = json.loads(get("https://raw.githubusercontent.com/anishathalye/imagenet-simple-labels/master/imagenet-simple-labels.json"))
+    omw = zipfile.ZipFile(io.BytesIO(get("https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/omw-1.4.zip")))
+    jp = collections.defaultdict(list)
+    for line in omw.read("omw-1.4/jpn/wn-data-jpn.tab").decode("utf8").splitlines():
+        p = line.split("\t")
+        if len(p) >= 3 and p[1].endswith("lemma"):
+            jp[p[0]].append(p[2].replace("_", " "))
+    extra = dict(x.split(":", 1) for x in (Path(__file__).parent / "imagenet_ja_extra.txt").read_text("utf8").strip().split(";"))
+    labels = []
+    for i in range(1000):
+        names = jp.get(f"{idx[str(i)][0][1:]}-n", [])
+        ja = names[0].replace("クッロック", "クロック") if names else extra.get(str(i), "")
+        labels.append([simple[i], ja])
+    sd = torch.load(head, map_location="cpu")
+    w, b = sd["weight"].numpy().astype(np.float32), sd["bias"].numpy().astype(np.float32)
+    scale = np.abs(w).max(1) / 127
+    np.round(w / scale[:, None]).astype(np.int8).tofile(OUT / "imagenet_head_int8.bin")
+    meta = {"source": "DINOv2 ViT-S/14 ImageNet-1k linear head (facebookresearch/dinov2, Apache-2.0), int8 per row",
+            "in_dim": 768, "classes": 1000, "scale": [round(float(x), 8) for x in scale],
+            "bias": [round(float(x), 6) for x in b], "labels": labels}
+    (OUT / "imagenet_head.json").write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), "utf8")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -103,8 +147,12 @@ def main() -> None:
     r.add_argument("--size", type=int, default=176)
     r.add_argument("--every", type=int, default=2)
     r.add_argument("--execute", type=int, default=8)
+    n = sub.add_parser("imagenet")
+    n.add_argument("--work", default=".playground_cache/imagenet")
     a = ap.parse_args()
-    if a.cmd == "cifar":
+    if a.cmd == "imagenet":
+        build_imagenet(a.work)
+    elif a.cmd == "cifar":
         build_cifar(a.cifar_dir, a.per_class, a.cols)
     else:
         build_robot(a.run_dir, a.scenes, a.seed, a.size, a.every, a.execute)

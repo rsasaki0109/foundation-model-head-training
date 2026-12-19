@@ -45,6 +45,14 @@
   </div>
 
   <div class="panel">
+    <div class="modes" id="modes"><button data-mode="auto" data-t="modeAuto">🔍 Just look</button><button data-mode="teach" data-t="modeTeach">✋ Teach my own</button></div>
+    <div id="auto-ui" hidden>
+      <p class="autohint" data-t="autoHint"></p>
+      <ol class="top5" id="top5"></ol>
+      <label class="btn small"><span data-t="testPhoto">Test a photo</span><input type="file" accept="image/*" hidden id="test-photo-auto"></label>
+      <p class="note" data-t="autoNote"></p>
+    </div>
+    <div id="teach-ui" hidden>
     <div class="templates chips" id="templates"></div>
     <div class="hint" id="hint"></div>
     <div class="classes" id="classes"></div>
@@ -57,13 +65,13 @@
     </div>
     <section class="log">
       <div class="log-head"><h3 data-t="logTitle">Log</h3>
-        <button class="btn small primary" id="log-toggle"></button>
         <button class="btn small" id="log-csv" data-t="logCsv">⬇ CSV</button>
         <button class="btn small" id="log-clear" data-t="logClear">Clear</button></div>
       <div class="counts" id="log-counts"></div>
       <ol class="events" id="log-list"></ol>
       <p class="note" data-t="logHelp"></p>
     </section>
+    </div>
     <button class="btn small" id="install" hidden data-t="install">📲 Install as app</button>
     <p class="note" id="ios-install" hidden></p>
     <details class="settings">

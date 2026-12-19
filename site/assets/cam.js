@@ -18,8 +18,8 @@ const tag = (c) => `<b class="ctag" style="--c:${c.color}">${esc(c.name)}</b>`;
 const TXT = {
   en: {
     classes: ["✊ rock", "✋ paper", "✌️ scissors"],
-    title: "Teach your phone camera",
-    intro: "Inspection (OK / NG), sorting, presence checks: show examples to the camera while <b>pressing</b> a button, and it judges live. No server, no GPU; nothing leaves your device.",
+    title: "Point your camera",
+    intro: "It tells you what it sees, live, on your phone. No server, no GPU; nothing leaves your device.",
     start: "▶ Start camera", photos: "or use photos",
     hold: "Hold to teach", holding: "teaching…",
     addClass: "+ class", testPhoto: "Test a photo", reset: "Reset", export: "Export head",
@@ -58,15 +58,19 @@ const TXT = {
     opened: (n) => `Opened (${n} samples).`, badFile: "This file is not an fmht camera project.",
     tplConfirm: "Switching the template clears what you taught. Continue?",
     logTitle: "Log", logStart: "● Start logging", logStop: "■ Stop", logCsv: "⬇ CSV", logClear: "Clear",
-    logHelp: "While logging, every time the judgement settles on a class (≥ 0.4 s; “unknown” ≥ 1.2 s) it is counted with a timestamp. Short wobbles are merged and background classes are not counted. Saved on this device.",
+    logHelp: "Counting is automatic: every time the judgement settles on a class (≥ 0.4 s; “unknown” ≥ 1.2 s) it is counted with a timestamp. Short wobbles are merged and background classes are not counted. Saved on this device.",
     logEmpty: "No events yet.", logClearConfirm: "Delete the log?", total: "total",
     install: "📲 Install as app", iosInstall: "iPhone: Safari → Share → “Add to Home Screen”. Works offline after the first load.",
     offlineReady: "Ready to work offline.",
+    modeAuto: "🔍 Just look", modeTeach: "✋ Teach my own",
+    autoHint: "Point the camera at something. It names it from 1,000 everyday categories (animals, food, household items, vehicles…) with no setup. To tell apart your own things (OK / NG parts, products), use “Teach my own”.",
+    autoNote: "Frozen DINOv2-S + its official ImageNet-1k linear head (768 → 1000), the same “cached feature → head” format fmht trains. 224 px for accuracy.",
+    teachHint0: "",
   },
   ja: {
     classes: ["✊ グー", "✋ パー", "✌️ チョキ"],
-    title: "スマホのカメラに教えて判定",
-    intro: "検品（OK / NG）・仕分け・在席チェックなど。カメラに見せながらボタンを<b>押しっぱなし</b>にして教えると、その場でリアルタイムに判定します。サーバーも GPU も不要、画像は端末の外に出ません。",
+    title: "カメラを向けるだけ",
+    intro: "映っているものをスマホの中でリアルタイムに判定します。サーバーも GPU も不要、画像は端末の外に出ません。",
     start: "▶ カメラを起動", photos: "写真で試す",
     hold: "押して教える", holding: "覚えてる…",
     addClass: "＋ クラス追加", testPhoto: "写真で判定", reset: "リセット", export: "ヘッドを書き出す",
@@ -105,10 +109,14 @@ const TXT = {
     opened: (n) => `読み込みました（${n} 枚）。`, badFile: "fmht カメラのプロジェクトファイルではありません。",
     tplConfirm: "用途を切り替えると、教えた内容がリセットされます。よろしいですか？",
     logTitle: "記録", logStart: "● 記録開始", logStop: "■ 記録停止", logCsv: "⬇ CSV", logClear: "消去",
-    logHelp: "記録中は、判定があるクラスに 0.4 秒以上（「不明」は 1.2 秒以上）落ち着くたびに、時刻つきで 1 件数えます。一瞬の揺れはまとめ、背景クラスは数えません。記録はこの端末に保存されます。",
+    logHelp: "自動で数えています。判定があるクラスに 0.4 秒以上（「不明」は 1.2 秒以上）落ち着くたびに、時刻つきで 1 件数えます。一瞬の揺れはまとめ、背景クラスは数えません。記録はこの端末に保存されます。",
     logEmpty: "まだ記録はありません。", logClearConfirm: "記録を消去しますか？", total: "合計",
     install: "📲 アプリとして追加", iosInstall: "iPhone: Safari の共有ボタン → 「ホーム画面に追加」。一度開けば電波がなくても動きます。",
     offlineReady: "オフラインでも使える準備ができました。",
+    modeAuto: "🔍 そのまま判定", modeTeach: "✋ 自分で教える",
+    autoHint: "カメラを向けるだけ。動物・食べ物・日用品・乗り物など 1000 種類から、何が映っているかを判定します（操作も学習も不要）。自分の部品や製品（OK / NG など）を見分けたいときは「自分で教える」へ。",
+    autoNote: "凍結した DINOv2-S と、その公式 ImageNet-1k 線形ヘッド（768 → 1000）。fmht が学習するのと同じ「キャッシュ特徴 → ヘッド」の形式です。精度のため 224 px で動かします。",
+    teachHint0: "",
   },
 };
 const t = (k, ...a) => { const v = TXT[LANG][k]; return typeof v === "function" ? v(...a) : v; };
@@ -162,8 +170,10 @@ async function loadBackbone(engine = $("engine").value) {
   try { await S.loading; } finally { S.loading = null; }
 }
 
+const AUTO_SIZE = 224;
+const curSize = () => (S.mode === "auto" ? AUTO_SIZE : S.size);
 async function embedPixels(pixels, B) {
-  const n = S.size;
+  const n = Math.round(Math.sqrt(pixels.length / (3 * B)));
   const x = new S.T.Tensor("float32", pixels, [B, 3, n, n]);
   const out = await S.model({ pixel_values: x });
   const h = out.last_hidden_state;
@@ -185,7 +195,7 @@ async function embedPixels(pixels, B) {
 const work = document.createElement("canvas");
 const wctx = work.getContext("2d", { willReadFrequently: true });
 function preprocess(src, w, h) {
-  const n = S.size, resize = Math.round((n * 256) / 224);
+  const n = curSize(), resize = Math.round((n * 256) / 224);
   const side = (Math.min(w, h) * n) / resize;
   work.width = work.height = n;
   wctx.drawImage(src, (w - side) / 2, (h - side) / 2, side, side, 0, 0, n, n);
@@ -249,6 +259,55 @@ function predict(f) {
   return full;
 }
 
+// ------------------------------------------------------------------ ready-made head: ImageNet-1k
+let NET = null;
+async function loadImagenet() {
+  if (NET) return NET;
+  const base = new URL("./play/", import.meta.url);
+  const [meta, buf] = await Promise.all([
+    fetch(new URL("imagenet_head.json", base)).then((r) => r.json()),
+    fetch(new URL("imagenet_head_int8.bin", base)).then((r) => r.arrayBuffer()),
+  ]);
+  NET = { ...meta, q: new Int8Array(buf) };
+  return NET;
+}
+function imagenetProbs(f) {
+  const { q, scale, bias, in_dim: D } = NET, C = bias.length, out = new Float64Array(C);
+  for (let c = 0; c < C; c++) {
+    let s = 0; const o = c * D;
+    for (let j = 0; j < D; j++) s += q[o + j] * f[j];
+    out[c] = s * scale[c] + bias[c];
+  }
+  return H.softmax(Array.from(out));
+}
+const labelOf = (i) => { const [en, ja] = NET.labels[i]; return LANG === "ja" && ja ? { main: ja, sub: en } : { main: en, sub: "" }; };
+let autoSmooth = null;
+function showAuto(p) {
+  autoSmooth = autoSmooth ? autoSmooth.map((v, i) => 0.6 * v + 0.4 * p[i]) : Array.from(p);
+  const top = autoSmooth.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 5);
+  const [p0, i0] = top[0], L = labelOf(i0);
+  const pred = $("pred");
+  pred.hidden = false;
+  pred.classList.toggle("unknown", p0 < 0.25);
+  pred.style.setProperty("--c", p0 < 0.25 ? "#555b66" : "#2f6df6");
+  $("pred-label").innerHTML = `${esc(L.main)}${L.sub ? `<small>${esc(L.sub)}</small>` : ""}`;
+  $("pred-conf").textContent = `${(100 * p0).toFixed(0)}%`;
+  $("top5").innerHTML = top.map(([v, i]) => { const l = labelOf(i); return `<li><span class="nm">${esc(l.main)}${l.sub ? ` <small>${esc(l.sub)}</small>` : ""}</span>
+    <span class="bar"><i style="width:${(100 * v).toFixed(1)}%"></i></span><b>${(100 * v).toFixed(0)}%</b></li>`; }).join("");
+}
+
+function setMode(mode) {
+  S.mode = mode;
+  localStorage.setItem("fmht-cam-mode", mode);
+  document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+  $("auto-ui").hidden = mode !== "auto";
+  $("teach-ui").hidden = mode !== "teach";
+  document.body.classList.toggle("mode-auto", mode === "auto");
+  autoSmooth = null; smooth = null; S.msEma = null;
+  $("pred").hidden = true; alarm(-1);
+  if (mode === "auto") loadImagenet().catch((e) => console.error(e));
+}
+
 // ------------------------------------------------------------------ camera loop
 async function startCamera() {
   stopStream();
@@ -274,11 +333,14 @@ async function loop() {
   const v = $("video");
   while (S.running) {
     if (!S.model || !v.videoWidth) { await sleep(50); continue; }
-    const rec = S.recording;
+    const rec = S.recording, mode = S.mode;
+    if (mode === "auto" && !NET) { await loadImagenet().catch(() => sleep(500)); continue; }
     const { f, thumb } = await featureOf(v, v.videoWidth, v.videoHeight);
-    if (rec >= 0 && S.recording === rec && S.classes[rec]) addSample(rec, f, thumb);
+    if (mode !== S.mode) continue; // switched while the frame was in flight
+    if (mode === "auto") showAuto(imagenetProbs(f));
+    else if (rec >= 0 && S.recording === rec && S.classes[rec]) addSample(rec, f, thumb);
     else { showPrediction(predict(f)); logTick(); }
-    $("perf").textContent = `backbone ${S.msEma.toFixed(0)} ms · ${(1000 / Math.max(S.msEma, 1)).toFixed(1)} fps · ${S.size}px`;
+    $("perf").textContent = `backbone ${S.msEma.toFixed(0)} ms · ${(1000 / Math.max(S.msEma, 1)).toFixed(1)} fps · ${curSize()}px`;
     await new Promise((r) => requestAnimationFrame(r));
   }
 }
@@ -462,6 +524,15 @@ function loadImage(file) {
 async function testPhoto(file) {
   await loadBackbone();
   const im = await loadImage(file);
+  if (S.mode === "auto") {
+    await loadImagenet();
+    S.running = false; stopStream();
+    const { f } = await featureOf(im, im.naturalWidth, im.naturalHeight);
+    autoSmooth = null; showAuto(imagenetProbs(f));
+    const vp = $("viewport"); vp.style.backgroundImage = `url(${im.src})`; vp.classList.add("photo"); $("start").hidden = true;
+    $("perf").textContent = "photo";
+    return;
+  }
   const { f } = await featureOf(im, im.naturalWidth, im.naturalHeight);
   const p = predict(f);
   if (!p) { alert(t("needTwo")); return; }
@@ -505,11 +576,11 @@ function exportHead() {
 
 // ------------------------------------------------------------------ event log
 // An event = the judgement settles on a class for >= 0.4 s. Background classes end events but are not counted.
-const LOG = { on: false, events: [], seg: null, cand: null };
+const LOG = { on: true, events: [], seg: null, cand: null };
 const MIN_MS = 400, UNKNOWN_MS = 1200, MERGE_MS = 1500;
 function keyName(key) { return key === "?" ? t("unknown") : S.classes[key]?.name ?? "?"; }
 function logTick() {
-  if (!LOG.on) return;
+  if (!LOG.on || !S.head) return;
   const now = Date.now(), key = S.lastKey;
   if (LOG.seg && LOG.seg.key === key) { LOG.seg.end = now; LOG.seg.n++; LOG.seg.conf += S.lastConf; if (LOG.seg.ev) updateEvent(LOG.seg); LOG.cand = null; return; }
   if (!LOG.cand || LOG.cand.key !== key) { LOG.cand = { key, since: now }; return; }
@@ -534,14 +605,12 @@ function saveLogSoon() { clearTimeout(logTimer); logTimer = setTimeout(saveLog, 
 function saveLog() { idbPut("log", { on: LOG.on, events: LOG.events }).catch(() => {}); }
 const hhmmss = (ms) => new Date(ms).toLocaleTimeString(LANG === "ja" ? "ja-JP" : "en-GB", { hour12: false });
 function renderLog() {
-  $("log-toggle").textContent = LOG.on ? t("logStop") : t("logStart");
-  $("log-toggle").classList.toggle("primary", !LOG.on);
   $("viewport").classList.toggle("logging", LOG.on);
   const counts = new Map();
   LOG.events.forEach((e) => { const c = counts.get(e.label) || { n: 0, color: e.color }; c.n++; counts.set(e.label, c); });
   const chips = [...counts].map(([l, c]) => `<span class="cnt" style="--c:${c.color}">${esc(l)} <b>${c.n}</b></span>`).join("");
   $("log-counts").innerHTML = chips ? `${chips}<span class="cnt total">${t("total")} <b>${LOG.events.length}</b></span>` : `<span class="muted">${t("logEmpty")}</span>`;
-  $("live-counts").innerHTML = LOG.on ? `<span class="dot">●</span>` + [...counts].map(([l, c]) => `<span style="--c:${c.color}">${esc(l)} ${c.n}</span>`).join("") : "";
+  $("live-counts").innerHTML = LOG.events.length ? `<span class="dot">●</span>` + [...counts].map(([l, c]) => `<span style="--c:${c.color}">${esc(l)} ${c.n}</span>`).join("") : "";
   $("log-list").innerHTML = LOG.events.slice(-8).reverse().map((e) => `<li style="--c:${e.color}">
     <time>${hhmmss(e.start)}</time><b>${esc(e.label)}</b><span>${((e.end - e.start) / 1000).toFixed(1)} s</span>
     ${e.thumb ? `<img src="${e.thumb}" alt="">` : ""}</li>`).join("");
@@ -661,7 +730,6 @@ $("reset").onclick = () => { S.classes.forEach((c) => { c.feats = []; c.thumbs =
 $("save").onclick = saveFile;
 $("open-file").onchange = (e) => e.target.files[0] && openFile(e.target.files[0]);
 $("sens").onchange = () => { S.sens = +$("sens").value; save(); };
-$("log-toggle").onclick = () => { LOG.on = !LOG.on; LOG.seg = LOG.cand = null; renderLog(); saveLog(); };
 $("log-csv").onclick = exportCsv;
 $("log-clear").onclick = () => { if (LOG.events.length && !confirm(t("logClearConfirm"))) return; LOG.events = []; LOG.seg = null; renderLog(); saveLog(); };
 
@@ -676,6 +744,7 @@ $("ios-install").textContent = t("iosInstall");
 if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone) $("ios-install").hidden = false;
 $("export").onclick = exportHead;
 $("test-photo").onchange = (e) => e.target.files[0] && testPhoto(e.target.files[0]);
+$("test-photo-auto").onchange = (e) => e.target.files[0] && testPhoto(e.target.files[0]);
 $("res").onchange = () => {
   const has = S.classes.some((c) => c.feats.length);
   if (has && !confirm(t("resConfirm"))) {
@@ -697,6 +766,8 @@ const lb = $("lang");
 lb.textContent = t("otherLang");
 lb.onclick = (e) => { e.preventDefault(); localStorage.setItem("fmht-lang", t("otherCode")); location.search = ""; location.reload(); };
 $("unknown-lbl").textContent = t("unknownSens");
+document.querySelectorAll("#modes button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+setMode(new URLSearchParams(location.search).get("mode") || localStorage.getItem("fmht-cam-mode") || "auto");
 S.sens = 2;
 renderSens();
 (async () => {
@@ -705,10 +776,12 @@ renderSens();
   const n = snap?.classes?.reduce((a, c) => a + c.feats.length, 0) || 0;
   if (n && restore(snap)) toast(t("saved", n));
   else applyTemplate(new URLSearchParams(location.search).get("t") || "inspect");
-  try { const lg = await idbGet("log"); if (lg) { LOG.events = lg.events || []; LOG.on = !!lg.on; } } catch {}
+  try { const lg = await idbGet("log"); if (lg) LOG.events = lg.events || []; } catch {}
   renderLog();
   loadBackbone().catch((e) => status(t("loadErr") + e.message, 0));
+  // open the camera straight away; if the browser needs a tap first, the start button stays
+  startCamera().catch(() => {});
 })();
 
 // hooks for automated tests
-window.fmhtCam = { S, LOG, toCsv, featureOf, addSample, predict, exportHead, loadBackbone, applyTemplate, snapshot, openFile, idbGet };
+window.fmhtCam = { S, setMode, imagenetProbs, loadImagenet, LOG, toCsv, featureOf, addSample, predict, exportHead, loadBackbone, applyTemplate, snapshot, openFile, idbGet };

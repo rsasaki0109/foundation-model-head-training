@@ -16,7 +16,7 @@ succeed. Over 50 unseen scenes the policy succeeds in 58% (64% of 150 with LoRA 
 
 [日本語の README はこちら](README.ja.md) · [Design notes and related work](docs/design.md) · [Project page](https://rsasaki0109.github.io/foundation-model-head-training/)
 
-> **Teach your phone camera, live:** open the [live camera demo](https://rsasaki0109.github.io/foundation-model-head-training/cam.html) on your phone, pick a template (inspection OK / NG with an alarm, sorting, presence), hold a button while pointing at each case, and watch the head predict in real time, with “unknown” rejection, on-device saving, an event log with CSV export, and offline use once installed to the home screen (frozen DINOv2-S in the browser, head refit on cached features after every frame you teach).
+> **Point your phone camera:** open the [live camera demo](https://rsasaki0109.github.io/foundation-model-head-training/cam.html) on your phone. The camera starts and it names what it sees from 1,000 categories, live, with no setup (frozen DINOv2-S + its ImageNet linear head, in the browser). For your own classes (inspection OK / NG with an alarm, sorting, presence), switch to “Teach my own”: automatic counting with CSV export, “unknown” rejection, on-device saving, and offline use from the home screen.
 >
 > **Play instantly:** the [project page](https://rsasaki0109.github.io/foundation-model-head-training/#play) trains heads on 500 cached CIFAR-10 features in milliseconds and replays the 3-D robot policy, with nothing to download but 2 MB.
 > To use your own images, the [browser demo](https://rsasaki0109.github.io/foundation-model-head-training/demo.html) runs frozen
