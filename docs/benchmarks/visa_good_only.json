@@ -1,0 +1,87 @@
+{
+ "config": {
+  "backbone": "dinov2-s",
+  "good": 50,
+  "sigma": 1.0
+ },
+ "products": {
+  "candle": {
+   "auroc": 0.9572,
+   "missed": 0.09,
+   "false_alarm": 0.08,
+   "ms": 373.6960599999293
+  },
+  "capsules": {
+   "auroc": 0.9633333333333334,
+   "missed": 0.15,
+   "false_alarm": 0.08333333333333333,
+   "ms": 351.1913305001144
+  },
+  "cashew": {
+   "auroc": 0.9552,
+   "missed": 0.14,
+   "false_alarm": 0.04,
+   "ms": 388.36595099996885
+  },
+  "chewinggum": {
+   "auroc": 0.9844,
+   "missed": 0.03,
+   "false_alarm": 0.12,
+   "ms": 382.0761270001185
+  },
+  "fryum": {
+   "auroc": 0.9628,
+   "missed": 0.08,
+   "false_alarm": 0.06,
+   "ms": 379.06064399999195
+  },
+  "macaroni1": {
+   "auroc": 0.902,
+   "missed": 0.28,
+   "false_alarm": 0.07,
+   "ms": 380.4662160002863
+  },
+  "macaroni2": {
+   "auroc": 0.7938,
+   "missed": 0.43,
+   "false_alarm": 0.16,
+   "ms": 386.35602099998323
+  },
+  "pcb1": {
+   "auroc": 0.9698,
+   "missed": 0.09,
+   "false_alarm": 0.13,
+   "ms": 349.5416690000184
+  },
+  "pcb2": {
+   "auroc": 0.8972,
+   "missed": 0.17,
+   "false_alarm": 0.19,
+   "ms": 347.94058999978006
+  },
+  "pcb3": {
+   "auroc": 0.9483168316831683,
+   "missed": 0.09,
+   "false_alarm": 0.22772277227722773,
+   "ms": 329.1615749999437
+  },
+  "pcb4": {
+   "auroc": 0.9833663366336634,
+   "missed": 0.02,
+   "false_alarm": 0.16831683168316833,
+   "ms": 349.21847099985825
+  },
+  "pipe_fryum": {
+   "auroc": 0.9868,
+   "missed": 0.01,
+   "false_alarm": 0.16,
+   "ms": 358.1157374999293
+  }
+ },
+ "mean": {
+  "auroc": 0.9420180418041806,
+  "missed": 0.13166666666666668,
+  "false_alarm": 0.1241144114411441,
+  "ms": 364.59919933332685
+ }
+}

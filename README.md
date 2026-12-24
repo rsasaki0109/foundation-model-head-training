@@ -138,6 +138,50 @@ More examples:
 - [`examples/zero_shot_init.py`](examples/zero_shot_init.py)
 - YAML recipes in [`recipes/`](recipes) (`fmht run recipes/cifar10_dinov2.yaml`)
 
+## Visual inspection from good photos only
+
+Defect photos are hard to collect, so `fmht inspect` needs none. It stores the frozen patch
+features of good parts and flags whatever is far from all of them. No training, no GPU.
+
+```bash
+fmht inspect fit  photos/good -o runs/part-a          # ~50 photos of good parts
+fmht inspect test runs/part-a holdout/good holdout/bad # misses and false alarms on your own parts
+fmht inspect run  runs/part-a camera/ -o results --watch  # judge new photos as they arrive
+```
+
+`run` writes `results.csv`, `report.html` and a picture of every NG part with the suspicious
+area marked. A restart continues where it stopped, and an unreadable photo is reported as
+ERROR, never as OK. The part is located automatically and the background is ignored: check `area.jpg` after `fit`.
+
+<p align="center"><img src="docs/assets/inspect.jpg" width="720" alt="Judged area, three detected defects, one accepted good board and one false alarm"></p>
+<p align="center"><sub>pcb4 from <a href="https://github.com/amazon-science/spot-diff">VisA</a> (CC BY 4.0), with overlays added.</sub></p>
+
+VisA, 50 good photos per product, DINOv2-S at 448 px, about 0.4 s per photo on a 4-core CPU:
+
+| Product | Missed defects | False alarms | AUROC |
+|---|--:|--:|--:|
+| pipe_fryum | 1% | 16% | 0.987 |
+| pcb4 | 2% | 17% | 0.983 |
+| chewinggum | 3% | 12% | 0.984 |
+| fryum | 8% | 6% | 0.963 |
+| candle | 9% | 8% | 0.957 |
+| pcb1 | 9% | 13% | 0.970 |
+| pcb3 | 9% | 23% | 0.948 |
+| cashew | 14% | 4% | 0.955 |
+| capsules | 15% | 8% | 0.963 |
+| pcb2 | 17% | 19% | 0.897 |
+| macaroni1 | 28% | 7% | 0.902 |
+| macaroni2 | 43% | 16% | 0.794 |
+| **mean** | **13%** | **12%** | **0.942** |
+
+**Use it to assist a human inspector, not to replace one.** At these settings about one defect in eight is
+missed, and small flaws in photos of many parts (macaroni) are missed far more often. One part per photo, fixed
+lighting and a fixed camera should help; this has not been tested on a real production line. `--sigma 0.5` or `0` misses fewer
+defects and rejects more good parts. The defaults (sigma, top 0.5% of patches, background removal) were chosen on
+these same test images, so expect somewhat worse results on new products: always run `fmht inspect test` first.
+Splitting photos into 2×2 tiles was tried and did not help overall.
+Reproduce with [`scripts/bench_visa.py`](scripts/bench_visa.py) ([raw numbers](docs/benchmarks/visa_good_only.json)).
+
 ## Robotics: behaviour cloning on frozen features
 
 ```bash

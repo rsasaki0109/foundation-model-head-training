@@ -94,6 +94,45 @@ res = fmht.train(train, head="logreg", out_dir="runs/c10")
 fmht.Predictor.load("runs/c10").predict(["img.jpg"])
 ```
 
+## 良品の写真だけで外観検査
+
+不良品の写真は集まりにくいので、`fmht inspect` は良品の写真だけで動きます。良品の凍結パッチ特徴を記憶し、どの良品とも似ていない箇所を不良の疑いとして示します。学習も GPU も不要です。
+
+```bash
+fmht inspect fit  photos/good -o runs/part-a          # 良品の写真を50枚ほど
+fmht inspect test runs/part-a holdout/good holdout/bad # 自社の部品で見逃しと過検出を確認
+fmht inspect run  runs/part-a camera/ -o results --watch  # 新しい写真が届くたびに自動判定
+```
+
+`run` は `results.csv`、`report.html`、疑わしい箇所に印を付けた NG 画像を出力します。再起動すると続きから再開し、読み込めない写真は OK にせず ERROR として報告します。部品の位置は自動で見つけ、背景は無視します（`fit` 後に `area.jpg` で確認できます）。
+
+<p align="center"><img src="docs/assets/inspect.jpg" width="720" alt="採点範囲、検出した不良 3 枚、OK の良品 1 枚、過検出 1 枚"></p>
+<p align="center"><sub><a href="https://github.com/amazon-science/spot-diff">VisA</a>（CC BY 4.0）の pcb4 に判定結果を重ねたものです。</sub></p>
+
+VisA での結果（品種ごとに良品 50 枚、DINOv2-S、448 px、4 コア CPU で 1 枚約 0.4 秒）:
+
+| 品種 | 見逃し | 過検出 | AUROC |
+|---|--:|--:|--:|
+| pipe_fryum | 1% | 16% | 0.987 |
+| pcb4 | 2% | 17% | 0.983 |
+| chewinggum | 3% | 12% | 0.984 |
+| fryum | 8% | 6% | 0.963 |
+| candle | 9% | 8% | 0.957 |
+| pcb1 | 9% | 13% | 0.970 |
+| pcb3 | 9% | 23% | 0.948 |
+| cashew | 14% | 4% | 0.955 |
+| capsules | 15% | 8% | 0.963 |
+| pcb2 | 17% | 19% | 0.897 |
+| macaroni1 | 28% | 7% | 0.902 |
+| macaroni2 | 43% | 16% | 0.794 |
+| **平均** | **13%** | **12%** | **0.942** |
+
+**検査員の代わりではなく、補助として使ってください。** この設定では不良のおよそ 8 個に 1 個を見逃します。1 枚に多数の部品が写る写真の小さな傷（macaroni）は、さらに見逃します。
+1 枚に部品 1 個、照明とカメラを固定すると改善が見込めますが、実際の製造ラインでは試していません。`--sigma 0.5` や `0` にすると見逃しが減り、過検出が増えます。
+初期設定（sigma、上位 0.5% のパッチ、背景の除外）はこのテスト画像を見て選んだため、新しい品種では少し悪くなると考えてください。導入前に必ず `fmht inspect test` で確認してください。
+2×2 に分割して細かく見る方式も試しましたが、全体としては効果がありませんでした。
+再現は [`scripts/bench_visa.py`](scripts/bench_visa.py)、生データは[こちら](docs/benchmarks/visa_good_only.json)です。
+
 ## ロボット方策（行動クローニング）
 
 ```bash
