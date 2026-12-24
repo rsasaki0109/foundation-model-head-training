@@ -15,6 +15,7 @@ __version__ = "0.1.0"
 from .backbones import list_models, load_backbone, register_backbone
 from .data import FeatureAugment, open_source
 from .extract import ExtractConfig, extract, extract_splits
+from .inspection import Inspector
 from .predict import Predictor
 from .store import FeatureStore
 from .train import TrainConfig, TrainResult, evaluate_head, load_head, train
@@ -24,6 +25,7 @@ __all__ = [
     "ExtractConfig",
     "FeatureAugment",
     "FeatureStore",
+    "Inspector",
     "Predictor",
     "TrainConfig",
     "TrainResult",

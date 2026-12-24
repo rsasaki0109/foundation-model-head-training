@@ -1,0 +1,117 @@
+import csv
+import os
+import threading
+import time
+
+import numpy as np
+import pytest
+import torch
+from PIL import Image
+from typer.testing import CliRunner
+
+from fmht.cli import app
+from fmht.inspection import Inspector, acceptance, image_score, inspect_folder, list_images
+
+
+def part(seed: int, defect: bool = False) -> Image.Image:
+    rng = np.random.default_rng(seed)
+    a = np.full((96, 128, 3), 90, np.float32)
+    a[24:72, 32:96] = (60, 120, 180)
+    if defect:
+        a[34:58, 44:68] = (250, 240, 20)
+    return Image.fromarray(np.clip(a + rng.normal(0, 3, a.shape), 0, 255).astype(np.uint8))
+
+
+@pytest.fixture
+def folders(tmp_path):
+    for name, seeds, bad in (("good", range(12), 0), ("ok", range(50, 56), 0), ("bad", range(90, 96), 1)):
+        (tmp_path / name).mkdir()
+        for s in seeds:
+            part(s, bool(bad)).save(tmp_path / name / f"{s}.png")
+    return tmp_path
+
+
+def test_finds_and_locates_defect(folders):
+    ins = Inspector.fit(folders / "good", "toy-vit", sigma=4)
+    r = acceptance(ins, list_images(folders / "ok"), list_images(folders / "bad"))
+    assert r["auroc"] == 1.0 and r["missed"] == 0
+    v = ins.judge(part(90, True))
+    assert v.ng and v.ratio > 1
+    x0, y0, x1, y1 = v.box
+    assert x0 < 56 / 128 < x1 and y0 < 46 / 96 < y1  # the box covers the middle of the defect
+
+
+def test_save_load_same_verdict(folders):
+    ins = Inspector.fit(folders / "good", "toy-vit", sigma=3)
+    again = Inspector.load(ins.save(folders / "m"))
+    a, b = ins.judge(part(91, True)), again.judge(part(91, True))
+    assert again.threshold == pytest.approx(ins.threshold)
+    assert a.score == pytest.approx(b.score, abs=2e-3) and a.ng == b.ng
+
+
+def test_good_scores_exclude_the_image_itself(folders):
+    ins = Inspector.fit(folders / "good", "toy-vit")
+    seen = ins.judge(folders / "good" / "0.png").score  # its own patches are in the bank
+    assert seen < 1e-4 < float(ins.good_scores.min())
+
+
+def test_image_score_is_top_mean():
+    assert image_score(torch.arange(200.0)[None]).item() == pytest.approx(198.5)
+
+
+def test_too_few_good(folders):
+    with pytest.raises(ValueError, match="at least 5"):
+        Inspector.fit([part(0)], "toy-vit")
+
+
+def test_folder_run_resumes_and_reports_unreadable(folders):
+    ins = Inspector.fit(folders / "good", "toy-vit", sigma=4)
+    (folders / "bad" / "broken.jpg").write_bytes(b"not an image")
+    out = folders / "bad" / "out"  # results inside the watched folder must not be judged
+    log = inspect_folder(ins, folders / "bad", out)
+    assert log.counts() == {"OK": 0, "NG": 6, "ERROR": 1}
+    assert len(list((out / "ng").iterdir())) == 6
+    part(97, True).save(folders / "bad" / "97.png")
+    again = []
+    log = inspect_folder(ins, folders / "bad", out, on_result=lambda n, v: again.append(n))
+    assert again == ["97.png"] and log.counts()["NG"] == 7
+    with open(out / "results.csv", newline="", encoding="utf-8-sig") as f:
+        assert len(list(csv.DictReader(f))) == 8
+    assert "broken.jpg" in (out / "report.html").read_text(encoding="utf-8")
+
+
+def test_watch_waits_for_complete_files(folders):
+    ins = Inspector.fit(folders / "good", "toy-vit", sigma=4)
+    inbox = folders / "inbox"
+    inbox.mkdir()
+    got, end = [], time.time() + 20
+    t = threading.Thread(
+        target=inspect_folder,
+        args=(ins, inbox, folders / "o", True, 0.3),
+        kwargs=dict(
+            on_result=lambda n, v: got.append((n, v)),
+            stop=lambda: len(got) >= 1 or time.time() > end,
+        ),
+    )
+    t.start()
+    data = (folders / "bad" / "90.png").read_bytes()
+    with open(inbox / "a.png", "wb") as f:  # a camera writing slowly
+        for i in range(0, len(data), len(data) // 8 + 1):
+            f.write(data[i : i + len(data) // 8 + 1])
+            f.flush()
+            os.fsync(f.fileno())
+            time.sleep(0.1)
+    t.join(30)
+    assert [(n, v is not None and v.ng) for n, v in got] == [("a.png", True)]
+
+
+def test_cli(folders):
+    run = CliRunner().invoke
+    m = str(folders / "m")
+    r = run(app, ["inspect", "fit", str(folders / "good"), "-o", m, "--backbone", "toy-vit", "--sigma", "4"])
+    assert r.exit_code == 0, r.output
+    r = run(app, ["inspect", "run", m, str(folders / "bad"), "-o", str(folders / "r")])
+    assert r.exit_code == 0 and r.output.count("NG") == 6
+    r = run(app, ["inspect", "test", m, str(folders / "ok"), str(folders / "bad")])
+    assert r.exit_code == 0 and "missed defects: 0/6" in r.output
+    assert run(app, ["inspect", "run", str(folders / "ok"), str(folders / "bad")]).exit_code == 1

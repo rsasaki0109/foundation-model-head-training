@@ -18,6 +18,8 @@ app = typer.Typer(
 )
 store_app = typer.Typer(no_args_is_help=True, help="Inspect, share and clean feature stores.")
 app.add_typer(store_app, name="store")
+inspect_app = typer.Typer(no_args_is_help=True, help="Visual inspection from photos of good parts only.")
+app.add_typer(inspect_app, name="inspect")
 console = Console()
 
 
@@ -511,6 +513,90 @@ def finetune(
 
 
 # ---------------------------------------------------------------------- store management
+
+
+@inspect_app.command("fit")
+def inspect_fit(
+    good: Path = typer.Argument(..., help="folder with photos of good parts"),
+    out: Path = typer.Option(Path("runs/inspector"), "--out", "-o"),
+    backbone: str = typer.Option("dinov2-s"),
+    image_size: int | None = typer.Option(None, help="default 448; smaller is faster and misses small defects"),
+    max_images: int = typer.Option(50, help="good photos to use (more is better and slower)"),
+    sigma: float = typer.Option(2.0, help="strictness: lower misses fewer defects, raises more false alarms"),
+    device: str = typer.Option("auto"),
+) -> None:
+    """Learn what good parts look like. No defect photos needed."""
+    from .inspection import Inspector
+
+    try:
+        with console.status("reading good photos...") as status:
+            ins = Inspector.fit(
+                good,
+                backbone,
+                image_size,
+                max_images,
+                sigma,
+                device,
+                progress=lambda i, n: status.update(f"reading good photos {i}/{n}"),
+            )
+    except (ValueError, FileNotFoundError) as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1) from None
+    ins.save(out)
+    n = ins.config["n_good"]
+    console.print(f"learned {n} good photos, threshold {ins.threshold:.4f} -> {out}")
+    if n < 20:
+        console.print("[yellow]fewer than 20 good photos: expect an unreliable threshold[/yellow]")
+
+
+@inspect_app.command("run")
+def inspect_run(
+    model: Path = typer.Argument(..., help="folder written by `fmht inspect fit`"),
+    images: Path = typer.Argument(..., help="folder with photos to judge"),
+    out: Path = typer.Option(Path("inspection"), "--out", "-o", help="results.csv, report.html, ng/"),
+    watch: bool = typer.Option(False, "--watch", help="keep running and judge new photos as they arrive"),
+    device: str = typer.Option("auto"),
+) -> None:
+    """Judge a folder of photos: OK / NG, CSV, and a report with the suspicious area marked."""
+    from .inspection import Inspector, inspect_folder
+
+    def show(name: str, v: Any) -> None:
+        if v is None:
+            console.print(f"[yellow]ERROR[/yellow] {name} (unreadable)")
+        else:
+            color = "red" if v.ng else "green"
+            console.print(f"[{color}]{v.label}[/{color}] {name}  x{v.ratio:.2f}  {v.ms:.0f} ms")
+
+    try:
+        ins = Inspector.load(model, device)
+        if watch:
+            console.print(f"watching {images} (Ctrl+C to stop)")
+        inspect_folder(ins, images, out, watch=watch, on_result=show)
+    except FileNotFoundError as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1) from None
+    except KeyboardInterrupt:
+        console.print("stopped")
+    console.print(f"report -> {out / 'report.html'}")
+
+
+@inspect_app.command("test")
+def inspect_test(
+    model: Path = typer.Argument(...),
+    good: Path = typer.Argument(..., help="good photos NOT used in fit"),
+    bad: Path = typer.Argument(..., help="photos of defective parts"),
+    device: str = typer.Option("auto"),
+) -> None:
+    """Acceptance test: how many defects are missed, how many good parts are rejected."""
+    from .inspection import Inspector, acceptance, list_images
+
+    try:
+        r = acceptance(Inspector.load(model, device), list_images(good), list_images(bad))
+    except (ValueError, FileNotFoundError) as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1) from None
+    console.print(f"missed defects: {r['missed']}/{r['bad']}   false alarms: {r['false_alarms']}/{r['good']}")
+    console.print(f"AUROC {r['auroc']:.3f} at threshold {r['threshold']:.4f}")
 
 
 @store_app.command("ls")
