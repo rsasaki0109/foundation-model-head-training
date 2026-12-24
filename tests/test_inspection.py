@@ -10,7 +10,7 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from fmht.cli import app
-from fmht.inspection import Inspector, acceptance, image_score, inspect_folder, list_images
+from fmht.inspection import Inspector, acceptance, find_part, image_score, inspect_folder, list_images
 
 
 def part(seed: int, defect: bool = False) -> Image.Image:
@@ -56,7 +56,7 @@ def test_good_scores_exclude_the_image_itself(folders):
 
 
 def test_image_score_is_top_mean():
-    assert image_score(torch.arange(200.0)[None]).item() == pytest.approx(198.5)
+    assert image_score(torch.arange(200.0)[None]).item() == pytest.approx(199.0)
 
 
 def test_too_few_good(folders):
@@ -115,3 +115,23 @@ def test_cli(folders):
     r = run(app, ["inspect", "test", m, str(folders / "ok"), str(folders / "bad")])
     assert r.exit_code == 0 and "missed defects: 0/6" in r.output
     assert run(app, ["inspect", "run", str(folders / "ok"), str(folders / "bad")]).exit_code == 1
+    assert (folders / "m" / "area.jpg").exists()
+
+
+def test_find_part_ignores_background_only_when_there_is_one():
+    torch.manual_seed(0)
+    bg, fg = torch.randn(2, 16)
+    x = bg.repeat(6, 64, 1) + 0.01 * torch.randn(6, 64, 16)
+    x = x.view(6, 8, 8, 16)
+    x[:, 3:5, 3:5] = fg
+    area = find_part(x.reshape(6, 64, 16)).view(8, 8)
+    assert area[2:6, 2:6].all() and area.sum() == 16  # the part plus one patch of margin
+    x[:, :, :4] = fg  # the part touches the border: no safe background
+    assert find_part(x.reshape(6, 64, 16)).all()
+
+
+def test_dirt_on_background_is_not_a_defect(folders):
+    ins = Inspector.fit(folders / "good", "toy-vit", sigma=4)
+    outside = ~ins.area.view(ins.config["grid"], -1).numpy()
+    v = ins.judge(part(90, True))
+    assert (v.heatmap[outside] == 0).all()

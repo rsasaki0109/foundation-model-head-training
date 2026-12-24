@@ -338,7 +338,9 @@ def predict(
 def export(
     run: Path = typer.Argument(...),
     out: Path = typer.Argument(Path("head.onnx")),
-    full: bool = typer.Option(False, "--full", help="backbone + pooling + head in one graph (pixels -> output)"),
+    full: bool = typer.Option(
+        False, "--full", help="backbone + pooling + head in one graph (pixels -> output)"
+    ),
 ) -> None:
     """Export a trained head (or, with --full, the whole image -> output pipeline) to ONNX."""
     from .predict import Predictor
@@ -478,13 +480,17 @@ def world(
         t.add_row(k, f"{m['train_' + k]:.4f}", f"{m['val_' + k]:.4f}")
     t.add_row("mse (action at mean)", "", f"{m['val_mse_mean_action']:.4f}")
     console.print(t)
-    console.print(f"{m['train_pairs']} train / {m['val_pairs']} val transitions" + (f" -> {out}" if out else ""))
+    console.print(
+        f"{m['train_pairs']} train / {m['val_pairs']} val transitions" + (f" -> {out}" if out else "")
+    )
 
 
 @app.command()
 def finetune(
     run_dir: Path = typer.Argument(..., help="run directory of a head trained on cached features"),
-    store: Path = typer.Argument(..., help="store of intermediate tokens: extract --pool tokens --layers <k>"),
+    store: Path = typer.Argument(
+        ..., help="store of intermediate tokens: extract --pool tokens --layers <k>"
+    ),
     out: Path = typer.Option(..., help="output run directory"),
     val_store: Path | None = typer.Option(None),
     rank: int = typer.Option(8, help="LoRA rank"),
@@ -495,15 +501,30 @@ def finetune(
     batch_size: int = typer.Option(64),
     val_fraction: float = typer.Option(0.1),
     seed: int = typer.Option(0),
-    save_epochs: bool = typer.Option(False, help="also write every epoch to <out>/epoch<N> (pick in closed loop)"),
+    save_epochs: bool = typer.Option(
+        False, help="also write every epoch to <out>/epoch<N> (pick in closed loop)"
+    ),
     memmap: bool = typer.Option(False, help="read tokens from disk instead of loading them into RAM"),
 ) -> None:
     """Stage 2: LoRA-fine-tune the blocks above the cached layer together with a trained head."""
     from .finetune import finetune as _finetune
 
-    m = _finetune(run_dir, store, out, val_store=val_store, rank=rank, alpha=alpha, epochs=epochs, lr=lr,
-                  head_lr=head_lr, batch_size=batch_size, val_fraction=val_fraction, seed=seed, save_epochs=save_epochs,
-                  in_memory=False if memmap else "auto")
+    m = _finetune(
+        run_dir,
+        store,
+        out,
+        val_store=val_store,
+        rank=rank,
+        alpha=alpha,
+        epochs=epochs,
+        lr=lr,
+        head_lr=head_lr,
+        batch_size=batch_size,
+        val_fraction=val_fraction,
+        seed=seed,
+        save_epochs=save_epochs,
+        in_memory=False if memmap else "auto",
+    )
     t = Table("metric", "before", "after")
     for k, v in m["before"].items():
         t.add_row(k, f"{v:.4f}", f"{m['after'][k]:.4f}")
@@ -520,13 +541,16 @@ def inspect_fit(
     good: Path = typer.Argument(..., help="folder with photos of good parts"),
     out: Path = typer.Option(Path("runs/inspector"), "--out", "-o"),
     backbone: str = typer.Option("dinov2-s"),
-    image_size: int | None = typer.Option(None, help="default 448; smaller is faster and misses small defects"),
+    image_size: int | None = typer.Option(
+        None, help="default 448; smaller is faster and misses small defects"
+    ),
     max_images: int = typer.Option(50, help="good photos to use (more is better and slower)"),
-    sigma: float = typer.Option(2.0, help="strictness: lower misses fewer defects, raises more false alarms"),
+    sigma: float = typer.Option(1.0, help="strictness: lower misses fewer defects, raises more false alarms"),
+    whole_frame: bool = typer.Option(False, "--whole-frame", help="also judge the background"),
     device: str = typer.Option("auto"),
 ) -> None:
     """Learn what good parts look like. No defect photos needed."""
-    from .inspection import Inspector
+    from .inspection import Inspector, draw_area, list_images
 
     try:
         with console.status("reading good photos...") as status:
@@ -536,6 +560,7 @@ def inspect_fit(
                 image_size,
                 max_images,
                 sigma,
+                whole_frame,
                 device,
                 progress=lambda i, n: status.update(f"reading good photos {i}/{n}"),
             )
@@ -545,6 +570,9 @@ def inspect_fit(
     ins.save(out)
     n = ins.config["n_good"]
     console.print(f"learned {n} good photos, threshold {ins.threshold:.4f} -> {out}")
+    draw_area(list_images(good)[0], ins).save(out / "area.jpg")
+    share = 100 * float(ins.area.float().mean())
+    console.print(f"judging {share:.0f}% of the frame; dark parts of {out / 'area.jpg'} are ignored")
     if n < 20:
         console.print("[yellow]fewer than 20 good photos: expect an unreliable threshold[/yellow]")
 
@@ -670,7 +698,9 @@ def store_compress(
     src: Path,
     out: Path,
     field: list[str] = typer.Option([], "--field", help="field=dim, e.g. --field patch=64 (repeatable)"),
-    like: Path | None = typer.Option(None, help="reuse the projection of a compressed store (val/test splits)"),
+    like: Path | None = typer.Option(
+        None, help="reuse the projection of a compressed store (val/test splits)"
+    ),
 ) -> None:
     """PCA-compress fields (mostly patch tokens); the projection travels with trained heads."""
     from .store import compress_store
@@ -683,7 +713,9 @@ def store_compress(
         dims[name] = int(k)
     st = compress_store(src, out, dims or None, like=like)
     for name, info in st.meta["pca"].items():
-        console.print(f"{name}: {info['from_dim']} -> {info['dim']} dims, {100 * info['explained']:.1f}% variance kept")
+        console.print(
+            f"{name}: {info['from_dim']} -> {info['dim']} dims, {100 * info['explained']:.1f}% variance kept"
+        )
     console.print(f"-> {st.path} ({st.summary()['size_mb']} MB)")
 
 

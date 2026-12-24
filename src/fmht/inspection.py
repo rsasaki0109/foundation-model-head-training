@@ -52,10 +52,43 @@ def load_image(item: Any) -> Image.Image:
     return _to_rgb(item)
 
 
-def image_score(maps: torch.Tensor, top: float = 0.01) -> torch.Tensor:
+def image_score(maps: torch.Tensor, top: float = 0.005) -> torch.Tensor:
     """(N, P) patch distances -> (N,): mean of the most suspicious ``top`` share of patches."""
     k = max(1, round(maps.shape[1] * top))
     return maps.topk(k, dim=1).values.mean(1)
+
+
+def find_part(feats: torch.Tensor, share: float = 0.1) -> torch.Tensor:
+    """(N, P, D) features of good images -> (P,) mask of positions where the part appears.
+
+    Splits patches into part and background on their first principal component (Otsu), and
+    takes the side that is rare along the image border as the part. A position counts when
+    the part covers it in at least ``share`` of the images, plus a margin of one patch.
+    Returns the whole frame when no clear background surrounds the part (textures, close-ups).
+    """
+    n, p, d = feats.shape
+    g = round(p**0.5)
+    whole = torch.ones(p, dtype=torch.bool)
+    if g * g != p or g < 4:
+        return whole
+    x = feats.reshape(-1, d).float()
+    x = x - x.mean(0)
+    pc = (x @ torch.linalg.eigh(x.T @ x)[1][:, -1]).cpu().numpy()
+    hist, edges = np.histogram(pc, 256)
+    mid = (edges[1:] + edges[:-1]) / 2
+    w, m = np.cumsum(hist).astype(float), np.cumsum(hist * mid)
+    between = (m[-1] * w / w[-1] - m) ** 2 / np.maximum(w * (w[-1] - w), 1e-9)
+    between[-1] = 0
+    part = torch.from_numpy(pc > mid[between.argmax()]).view(n, g, g)
+    border = torch.ones(g, g, dtype=torch.bool)
+    border[1:-1, 1:-1] = False
+    if part[:, border].float().mean() > 0.5:
+        part = ~part
+    if part[:, border].float().mean() > 0.1:
+        return whole
+    area = (part.float().mean(0) >= share).float()
+    area = F.max_pool2d(area[None, None], 3, 1, 1).flatten() > 0
+    return area if area.float().mean() >= 0.02 else whole
 
 
 @dataclass
@@ -80,9 +113,15 @@ class Verdict:
 
 class Inspector:
     def __init__(
-        self, backbone: Backbone, bank: torch.Tensor, good_scores: torch.Tensor, config: dict[str, Any]
+        self,
+        backbone: Backbone,
+        bank: torch.Tensor,
+        good_scores: torch.Tensor,
+        area: torch.Tensor,
+        config: dict[str, Any],
     ):
         self.backbone = backbone
+        self.area = area.cpu()  # (P,) positions that are judged; the rest is background
         self.bank = bank
         self.good_scores = good_scores
         self.config = config
@@ -125,7 +164,8 @@ class Inspector:
         backbone: str | Backbone = "dinov2-s",
         image_size: int | None = None,
         max_images: int = 50,
-        sigma: float = 2.0,
+        sigma: float = 1.0,
+        whole_frame: bool = False,
         device: str = "auto",
         progress: Callable[[int, int], None] | None = None,
     ) -> Inspector:
@@ -133,7 +173,8 @@ class Inspector:
 
         ``good`` is a folder or a list of images. Above ``max_images``, an evenly spaced
         selection is used. ``sigma`` sets strictness: lower catches more defects and
-        raises more false alarms.
+        raises more false alarms. The background around the part is found from the good
+        images and ignored, unless ``whole_frame`` is set.
         """
         items: list[Any] = list(list_images(good)) if isinstance(good, (str, Path)) else list(good)
         if len(items) < MIN_GOOD:
@@ -173,13 +214,15 @@ class Inspector:
             "n_good": n,
             "grid": round(p**0.5),
         }
-        return cls(backbone, bank, image_score(torch.stack(maps)).cpu(), config)
+        area = torch.ones(p, dtype=torch.bool) if whole_frame else find_part(x)
+        dist = torch.stack(maps).cpu() * area
+        return cls(backbone, bank, image_score(dist).cpu(), area, config)
 
     # ------------------------------------------------------------------ judge
     def judge(self, image: Any) -> Verdict:
         t0 = time.perf_counter()
         feats = self._features(self.backbone, [image], self.config["image_size"])[0]
-        dist = self._distance(feats, self.bank).cpu()
+        dist = self._distance(feats, self.bank).cpu() * self.area
         score, thr, g = float(image_score(dist[None])[0]), self.threshold, self.config["grid"]
         heat = dist.view(g, g).numpy()
         box = None
@@ -195,7 +238,11 @@ class Inspector:
         out = Path(out)
         out.mkdir(parents=True, exist_ok=True)
         save_file(
-            {"bank": self.bank.half().cpu().contiguous(), "good_scores": self.good_scores.contiguous()},
+            {
+                "bank": self.bank.half().cpu().contiguous(),
+                "good_scores": self.good_scores.contiguous(),
+                "area": self.area.contiguous(),
+            },
             str(out / "inspector.safetensors"),
         )
         write_json(out / "inspector.json", self.config)
@@ -211,7 +258,7 @@ class Inspector:
         size = None if config["backbone"] == "toy-vit" else config["image_size"]
         dev = resolve_device(device)
         bb = load_backbone(config["backbone"], image_size=size).to(dev).eval()
-        return cls(bb, t["bank"].float().to(dev), t["good_scores"], config)
+        return cls(bb, t["bank"].float().to(dev), t["good_scores"], t["area"], config)
 
 
 # ---------------------------------------------------------------------- pictures
@@ -232,6 +279,17 @@ def draw_overlay(image: Any, verdict: Verdict, max_side: int = 640) -> Image.Ima
             (x0 * w, y0 * h, x1 * w - 1, y1 * h - 1), outline=(255, 220, 0), width=3
         )
     return out
+
+
+def draw_area(image: Any, ins: Inspector, max_side: int = 640) -> Image.Image:
+    """A good photo with the ignored background darkened, to check what will be judged."""
+    im = load_image(image)
+    im.thumbnail((max_side, max_side))
+    g = ins.config["grid"]
+    mask = Image.fromarray((ins.area.view(g, g).numpy() * 255).astype(np.uint8)).resize(
+        im.size, Image.NEAREST
+    )
+    return Image.composite(im, im.point(lambda v: v // 4), mask)
 
 
 # ---------------------------------------------------------------------- folders
