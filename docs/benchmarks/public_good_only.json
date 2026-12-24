@@ -1,0 +1,169 @@
+{
+ "protocol": "fmht inspect defaults (dinov2-s, 448 px, sigma 1), unchanged from VisA. Good photos: random for wire and coin, first 50 by time for sheet. At most 100 good and 100-167 defective test photos, random (seed 0). brightness_auroc is a control that only uses the mean image brightness.",
+ "sources": {
+  "wire": "https://zenodo.org/records/16686806",
+  "sheet": "https://zenodo.org/records/18731788",
+  "coin": "https://zenodo.org/records/18773634 (manufacturing defects)"
+ },
+ "license": "CC BY 4.0",
+ "results": [
+  {
+   "name": "wire",
+   "k": 50,
+   "n_good": 100,
+   "n_bad": 167,
+   "missed": 0.0658682634730539,
+   "false_alarm": 0.23,
+   "auroc": 0.9420359281437126,
+   "brightness_auroc": 0.7090419161676647,
+   "area": 0.8310546875,
+   "missed_by_type": {
+    "cut_strands": [
+     2,
+     68
+    ],
+    "pulled_strands": [
+     9,
+     99
+    ]
+   }
+  },
+  {
+   "name": "wire",
+   "k": 200,
+   "n_good": 100,
+   "n_bad": 167,
+   "missed": 0.1317365269461078,
+   "false_alarm": 0.16,
+   "auroc": 0.9266467065868264,
+   "brightness_auroc": 0.7090419161676647,
+   "area": 0.822265625,
+   "missed_by_type": {
+    "cut_strands": [
+     6,
+     68
+    ],
+    "pulled_strands": [
+     16,
+     99
+    ]
+   }
+  },
+  {
+   "name": "sheet723",
+   "k": 50,
+   "n_good": 61,
+   "n_bad": 100,
+   "missed": 0.0,
+   "false_alarm": 0.4262295081967213,
+   "auroc": 0.9981967213114754,
+   "brightness_auroc": 0.5378688524590164,
+   "area": 1.0,
+   "missed_by_type": {
+    "broken": [
+     0,
+     100
+    ]
+   }
+  },
+  {
+   "name": "sheet724",
+   "k": 50,
+   "n_good": 60,
+   "n_bad": 100,
+   "missed": 0.0,
+   "false_alarm": 0.4,
+   "auroc": 0.9998333333333334,
+   "brightness_auroc": 0.6936666666666667,
+   "area": 1.0,
+   "missed_by_type": {
+    "broken": [
+     0,
+     100
+    ]
+   }
+  },
+  {
+   "name": "coin",
+   "k": 50,
+   "n_good": 100,
+   "n_bad": 140,
+   "missed": 0.20714285714285716,
+   "false_alarm": 0.26,
+   "auroc": 0.8652142857142857,
+   "brightness_auroc": 0.6591428571428571,
+   "area": 0.8583984375,
+   "missed_by_type": {
+    "7_partially_erased": [
+     9,
+     25
+    ],
+    "Building_partially_erased": [
+     0,
+     11
+    ],
+    "Different_pressures": [
+     20,
+     96
+    ],
+    "Star_partially_erased": [
+     0,
+     8
+    ]
+   }
+  },
+  {
+   "name": "coin",
+   "k": 200,
+   "n_good": 100,
+   "n_bad": 140,
+   "missed": 0.22142857142857142,
+   "false_alarm": 0.12,
+   "auroc": 0.9154285714285715,
+   "brightness_auroc": 0.6591428571428571,
+   "area": 0.849609375,
+   "missed_by_type": {
+    "7_partially_erased": [
+     15,
+     25
+    ],
+    "Building_partially_erased": [
+     0,
+     11
+    ],
+    "Different_pressures": [
+     15,
+     96
+    ],
+    "Star_partially_erased": [
+     1,
+     8
+    ]
+   }
+  }
+ ],
+ "sheet_good_photos_spread_over_time": {
+  "sheet723": {
+   "false_alarms": [
+    12,
+    61
+   ],
+   "missed": [
+    0,
+    50
+   ],
+   "auroc": 0.9944
+  },
+  "sheet724": {
+   "false_alarms": [
+    3,
+    60
+   ],
+   "missed": [
+    0,
+    50
+   ],
+   "auroc": 0.999
+  }
+ }
+}

@@ -182,6 +182,27 @@ these same test images, so expect somewhat worse results on new products: always
 Splitting photos into 2×2 tiles was tried and did not help overall.
 Reproduce with [`scripts/bench_visa.py`](scripts/bench_visa.py) ([raw numbers](docs/benchmarks/visa_good_only.json)).
 
+### Three datasets it was not tuned on
+
+Same defaults, CC BY 4.0 data of real parts:
+
+| Dataset | Good photos | Missed defects | False alarms | AUROC |
+|---|--:|--:|--:|--:|
+| [Stripped wires](https://zenodo.org/records/16686806), several colours mixed | 50 | 7% | 23% | 0.942 |
+| | 200 | 13% | 16% | 0.927 |
+| [Coins](https://zenodo.org/records/18773634) from a production line, both faces mixed | 50 | 21% | 26% | 0.865 |
+| | 200 | 22% | 12% | 0.915 |
+| [Sheet metal cracks](https://zenodo.org/records/18731788), 2 cameras, one model each | first 50 | 0% | 41% | 0.998+ |
+| | 50 spread over the session | 0% | 12% | 0.994+ |
+
+- **Take good photos across the whole shift.** With the first 50 sheet-metal photos, false alarms rose from
+  6 of 41 in the first third of the later photos to 21 of 40 in the last third. The appearance drifted. The spread-out
+  row was run after seeing this.
+- Sheet metal and coins have good and defective parts photographed at different times, so part of those scores may
+  come from the session, not the defect. Treat them as optimistic. Wires are the cleanest of the three.
+
+[Raw numbers](docs/benchmarks/public_good_only.json).
+
 ## Robotics: behaviour cloning on frozen features
 
 ```bash
