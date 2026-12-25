@@ -135,3 +135,45 @@ def test_dirt_on_background_is_not_a_defect(folders):
     outside = ~ins.area.view(ins.config["grid"], -1).numpy()
     v = ins.judge(part(90, True))
     assert (v.heatmap[outside] == 0).all()
+
+
+def odd_but_good(seed: int) -> Image.Image:
+    a = np.asarray(part(seed)).copy()
+    a[30:50, 70:90] = (30, 200, 60)  # a new label colour, for example
+    return Image.fromarray(a)
+
+
+def test_confirmed_good_is_learned_and_defects_still_found(folders):
+    ins = Inspector.fit(
+        folders / "good", "toy-vit", sigma=10
+    )  # room for pixel noise: the toy model is very sensitive
+    m, inbox, out = folders / "m", folders / "inbox", folders / "o"
+    ins.save(m)
+    inbox.mkdir()
+    odd_but_good(60).save(inbox / "a.png")
+    log = inspect_folder(ins, inbox, out, model_dir=m)
+    assert log.counts()["NG"] == 1
+    thr = ins.threshold
+    (out / "ng" / "a.png.jpg").rename(out / "confirmed_good" / "a.png.jpg")
+    part(1).save(out / "confirmed_good" / "stranger.jpg")
+    odd_but_good(61).save(inbox / "b.png")
+    part(92, True).save(inbox / "c.png")
+    log = inspect_folder(ins, inbox, out, model_dir=m)
+    assert [r["result"] for r in log.rows] == ["NG", "OK", "NG"]
+    assert log.feedback["a.png.jpg"] == "learned" and log.feedback["stranger.jpg"].startswith("ignored")
+    assert ins.threshold <= thr  # confirming photos never loosens the threshold
+    again = Inspector.load(m)
+    assert again.config["n_confirmed"] == 1 and not again.judge(odd_but_good(62)).ng
+    inspect_folder(again, inbox, out, model_dir=m)  # a restart must not learn it twice
+    assert again.config["n_confirmed"] == 1
+    assert 'src="confirmed_good/a.png.jpg"' in (out / "report.html").read_text(encoding="utf-8")
+
+
+def test_feedback_without_original_is_reported(folders):
+    ins = Inspector.fit(folders / "good", "toy-vit", sigma=4)
+    out = folders / "o"
+    inspect_folder(ins, folders / "bad", out)
+    (folders / "bad" / "90.png").unlink()
+    (out / "ng" / "90.png.jpg").rename(out / "confirmed_good" / "90.png.jpg")
+    log = inspect_folder(ins, folders / "bad", out)
+    assert "missing" in log.feedback["90.png.jpg"] and ins.config["n_confirmed"] == 0

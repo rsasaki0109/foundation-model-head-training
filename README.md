@@ -182,6 +182,25 @@ these same test images, so expect somewhat worse results on new products: always
 Splitting photos into 2×2 tiles was tried and did not help overall.
 Reproduce with [`scripts/bench_visa.py`](scripts/bench_visa.py) ([raw numbers](docs/benchmarks/visa_good_only.json)).
 
+### False alarm? Move the picture
+
+When a good part is marked NG, move its picture from `results/ng/` to `results/confirmed_good/`. A running
+`--watch` (or the next `run`) learns the original photo, and similar parts pass from then on.
+
+| | Missed, before | False alarms, before | Missed, with feedback | False alarms, with feedback |
+|---|--:|--:|--:|--:|
+| Wires | 7% | 23% | 7% | 16% |
+| Coins | 21% | 26% | 20% | 18% |
+| Sheet metal, camera 1 | 0% | 43% | 0% | 15% |
+| Sheet metal, camera 2 | 0% | 40% | 0% | 7% |
+| VisA, mean of 12 | 13% | 13% | 13% | 13% |
+
+Simulated: photos arrive one by one, are judged first, and every false alarm is then confirmed.
+It helps when the appearance drifts, and does little when it does not (VisA). Confirmed photos never raise the threshold: that variant
+missed clearly more defects (coins 21% → 36%). Two cautions: a defect confirmed by mistake is learned as good, and
+the only undo is to run `fit` again; after 200 confirmed photos, fit again on recent ones.
+[Raw numbers](docs/benchmarks/confirmed_good.json).
+
 ### Three datasets it was not tuned on
 
 Same defaults, CC BY 4.0 data of real parts:

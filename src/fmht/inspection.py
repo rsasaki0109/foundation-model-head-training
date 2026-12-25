@@ -34,6 +34,8 @@ from .utils import read_json, resolve_device, write_json
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 MIN_GOOD = 5
+FORMAT = 2
+MAX_CONFIRMED = 200  # every confirmed photo makes judging a little slower
 
 
 def list_images(folder: str | Path) -> list[Path]:
@@ -116,18 +118,22 @@ class Inspector:
         self,
         backbone: Backbone,
         bank: torch.Tensor,
-        good_scores: torch.Tensor,
+        maps: torch.Tensor,
         area: torch.Tensor,
         config: dict[str, Any],
     ):
         self.backbone = backbone
         self.area = area.cpu()  # (P,) positions that are judged; the rest is background
         self.bank = bank
-        self.good_scores = good_scores
+        self.maps = maps.cpu()  # (n_good, P) distance of each fitted photo to all *other* good photos
         self.config = config
         self.device = next(backbone.parameters()).device
 
     # ------------------------------------------------------------------ threshold
+    @property
+    def good_scores(self) -> torch.Tensor:
+        return image_score(self.maps * self.area)
+
     @property
     def threshold(self) -> float:
         """Set from good images only: mean + ``sigma`` standard deviations of their held-out scores."""
@@ -206,17 +212,17 @@ class Inspector:
             sim[:, i * p : (i + 1) * p] = -2.0
             maps.append(1.0 - sim.amax(1))
         config = {
-            "format": 1,
+            "format": FORMAT,
             "backbone": name,
             "image_size": size,
             "sigma": float(sigma),
             "threshold": None,
             "n_good": n,
+            "n_confirmed": 0,
             "grid": round(p**0.5),
         }
         area = torch.ones(p, dtype=torch.bool) if whole_frame else find_part(x)
-        dist = torch.stack(maps).cpu() * area
-        return cls(backbone, bank, image_score(dist).cpu(), area, config)
+        return cls(backbone, bank, torch.stack(maps), area, config)
 
     # ------------------------------------------------------------------ judge
     def judge(self, image: Any) -> Verdict:
@@ -233,6 +239,25 @@ class Inspector:
                 box = tuple(float(v) for v in box)
         return Verdict(score > thr, score, thr, heat, box, 1000 * (time.perf_counter() - t0))
 
+    # ------------------------------------------------------------------ learn from false alarms
+    def add_good(self, image: Any) -> None:
+        """Teach a photo that a person confirmed as good, usually a false alarm.
+
+        Its patches join the memory. The threshold is recomputed from the photos given to
+        ``fit`` only: confirmed photos are the unusual ones, and letting them set the
+        threshold would raise it a little every time and let defects through.
+        """
+        if self.config["n_confirmed"] >= MAX_CONFIRMED:
+            raise ValueError(
+                f"{MAX_CONFIRMED} photos were already added: run fit again on recent good photos"
+            )
+        feats = self._features(self.backbone, [image], self.config["image_size"])[0]
+        n, p = self.maps.shape
+        dist = self._distance(self.bank[: n * p], feats).view(n, p).cpu()
+        self.maps = torch.minimum(self.maps, dist)
+        self.bank = torch.cat([self.bank, feats])
+        self.config["n_confirmed"] += 1
+
     # ------------------------------------------------------------------ save / load
     def save(self, out: str | Path) -> Path:
         out = Path(out)
@@ -240,11 +265,12 @@ class Inspector:
         save_file(
             {
                 "bank": self.bank.half().cpu().contiguous(),
-                "good_scores": self.good_scores.contiguous(),
+                "maps": self.maps.contiguous(),
                 "area": self.area.contiguous(),
             },
-            str(out / "inspector.safetensors"),
+            str(out / "inspector.safetensors.tmp"),
         )
+        os.replace(out / "inspector.safetensors.tmp", out / "inspector.safetensors")
         write_json(out / "inspector.json", self.config)
         return out
 
@@ -254,11 +280,13 @@ class Inspector:
         if not (path / "inspector.json").exists():
             raise FileNotFoundError(f"{path} is not an inspector (run `fmht inspect fit` first)")
         config = read_json(path / "inspector.json")
+        if config.get("format") != FORMAT:
+            raise ValueError(f"{path} was written by another fmht version: run `fmht inspect fit` again")
         t = load_file(str(path / "inspector.safetensors"))
         size = None if config["backbone"] == "toy-vit" else config["image_size"]
         dev = resolve_device(device)
         bb = load_backbone(config["backbone"], image_size=size).to(dev).eval()
-        return cls(bb, t["bank"].float().to(dev), t["good_scores"], t["area"], config)
+        return cls(bb, t["bank"].float().to(dev), t["maps"], t["area"], config)
 
 
 # ---------------------------------------------------------------------- pictures
@@ -298,11 +326,20 @@ FIELDS = ["time", "file", "result", "score", "threshold", "ratio", "ms"]
 
 
 class ResultLog:
-    """``results.csv`` + overlay pictures of NG parts + ``report.html`` in one folder."""
+    """``results.csv`` + overlay pictures of NG parts + ``report.html`` in one folder.
+
+    Moving a picture from ``ng/`` to ``confirmed_good/`` says "this part is good".
+    """
 
     def __init__(self, out: str | Path):
         self.out = Path(out)
         (self.out / "ng").mkdir(parents=True, exist_ok=True)
+        (self.out / "confirmed_good").mkdir(exist_ok=True)
+        self.feedback_csv = self.out / "feedback.csv"
+        self.feedback: dict[str, str] = {}  # picture -> outcome
+        if self.feedback_csv.exists():
+            with open(self.feedback_csv, newline="", encoding="utf-8-sig") as f:
+                self.feedback = {x["picture"]: x["outcome"] for x in csv.DictReader(f)}
         self.csv = self.out / "results.csv"
         self.rows: list[dict[str, str]] = []
         if self.csv.exists():  # resume: a restart must not lose or repeat work
@@ -334,6 +371,21 @@ class ResultLog:
         self.rows.append(row)
         self.seen.add(name)
 
+    def new_feedback(self) -> list[tuple[str, str | None]]:
+        """(picture, original file) moved to ``confirmed_good/`` and not handled yet."""
+        names = {self._picture(r["file"]): r["file"] for r in self.rows if r["result"] == "NG"}
+        found = [p.name for p in list_images(self.out / "confirmed_good")]
+        return [(n, names.get(n)) for n in found if n not in self.feedback]
+
+    def add_feedback(self, picture: str, outcome: str, threshold: float) -> None:
+        new = not self.feedback_csv.exists()
+        with open(self.feedback_csv, "a", newline="", encoding="utf-8-sig" if new else "utf-8") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["time", "picture", "outcome", "threshold"])
+            w.writerow([time.strftime("%Y-%m-%d %H:%M:%S"), picture, outcome, f"{threshold:.4f}"])
+        self.feedback[picture] = outcome
+
     @staticmethod
     def _picture(name: str) -> str:
         return name.replace("/", "__").replace("\\", "__") + ".jpg"
@@ -345,13 +397,18 @@ class ResultLog:
         from urllib.parse import quote
 
         c = self.counts()
-        cards = "".join(
-            f'<figure><img loading="lazy" src="ng/{quote(self._picture(r["file"]))}" alt="">'
-            f"<figcaption><b>{html.escape(r['file'])}</b><br>{html.escape(r['time'])} · ×{html.escape(r['ratio'])}"
-            "</figcaption></figure>"
-            for r in reversed(self.rows)
-            if r["result"] == "NG"
-        )
+        cards, confirmed = "", 0
+        for r in reversed(self.rows):
+            if r["result"] != "NG":
+                continue
+            pic = self._picture(r["file"])
+            ok = (self.out / "confirmed_good" / pic).exists()
+            confirmed += ok
+            cards += (
+                f'<figure><img loading="lazy" src="{"confirmed_good" if ok else "ng"}/{quote(pic)}" alt="">'
+                f"<figcaption><b>{html.escape(r['file'])}</b><br>{html.escape(r['time'])} · "
+                f"×{html.escape(r['ratio'])}{'<br>confirmed good / 良品と確認済み' if ok else ''}</figcaption></figure>"
+            )
         errors = "".join(f"<li>{html.escape(r['file'])}</li>" for r in self.rows if r["result"] == "ERROR")
         page = f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Inspection report / 検査レポート</title>
@@ -362,14 +419,46 @@ figure{{margin:0;border:1px solid #d5dae1;border-radius:8px;overflow:hidden}}img
 figcaption{{padding:8px 10px;overflow-wrap:anywhere}}</style>
 <h1>Inspection report / 検査レポート</h1>
 <div class="n"><div>Inspected / 検査数<b>{len(self.rows)}</b></div><div>OK / 良品<b>{c["OK"]}</b></div>
-<div>NG / 不良の疑い<b>{c["NG"]}</b></div><div>Unreadable / 読込失敗<b>{c["ERROR"]}</b></div></div>
+<div>NG / 不良の疑い<b>{c["NG"]}</b></div>
+<div>Of these, confirmed good / うち良品と確認<b>{confirmed}</b></div><div>Unreadable / 読込失敗<b>{c["ERROR"]}</b></div></div>
 <p>×: score relative to the threshold / しきい値に対する倍率。<a href="results.csv">results.csv</a></p>
+<p>False alarm? Move its picture from <code>ng</code> to <code>confirmed_good</code>.
+/ 良品なのに NG になったら、<code>ng</code> の画像を <code>confirmed_good</code> へ移してください。</p>
 <main>{cards}</main>{"<h2>Unreadable / 読込失敗</h2><ul>" + errors + "</ul>" if errors else ""}
 """
         tmp = self.out / "report.html.tmp"
         tmp.write_text(page, encoding="utf-8")
         os.replace(tmp, self.out / "report.html")
         return self.out / "report.html"
+
+
+def learn_feedback(
+    ins: Inspector,
+    log: ResultLog,
+    root: Path,
+    model_dir: str | Path | None = None,
+    on_feedback: Callable[[str, str], None] | None = None,
+) -> int:
+    """Teach the originals of all pictures moved to ``confirmed_good/``. Returns how many were new."""
+    new = log.new_feedback()
+    for picture, name in new:
+        if name is None:  # never learn from an unknown picture: it may be an overlay or another part
+            outcome = "ignored: not an NG picture of this folder"
+        else:
+            try:
+                ins.add_good(load_image(root / name))
+            except ValueError as e:
+                outcome = f"ignored: {e}"
+            except OSError:
+                outcome = "ignored: original photo is missing or unreadable"
+            else:
+                outcome = "learned"
+                if model_dir is not None:
+                    ins.save(model_dir)
+        log.add_feedback(picture, outcome, ins.threshold)
+        if on_feedback:
+            on_feedback(picture, outcome)
+    return len(new)
 
 
 def inspect_folder(
@@ -380,16 +469,22 @@ def inspect_folder(
     interval: float = 0.5,
     on_result: Callable[[str, Verdict | None], None] | None = None,
     stop: Callable[[], bool] | None = None,
+    model_dir: str | Path | None = None,
+    on_feedback: Callable[[str, str], None] | None = None,
 ) -> ResultLog:
     """Judge every image in ``folder`` once; with ``watch`` keep judging new ones as they arrive.
 
     Files already in ``results.csv`` are skipped, so a restart continues where it stopped.
     An unreadable image is reported as ERROR, never as OK.
+
+    Pictures moved from ``out/ng`` to ``out/confirmed_good`` are learned as good before the next
+    photo is judged; ``model_dir`` is where the updated inspector is saved.
     """
     root, log = Path(folder), ResultLog(out)
     out_abs = log.out.resolve()
     sizes: dict[Path, tuple[int, int]] = {}
     while True:
+        learned = learn_feedback(ins, log, root, model_dir, on_feedback)
         todo = [
             p
             for p in list_images(root)
@@ -417,7 +512,7 @@ def inspect_folder(
             done += 1
             if on_result:
                 on_result(name, v)
-        if done or not watch:
+        if done or learned or not watch:
             log.write_report()
         if not watch or (stop and stop()):
             return log

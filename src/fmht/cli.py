@@ -585,7 +585,10 @@ def inspect_run(
     watch: bool = typer.Option(False, "--watch", help="keep running and judge new photos as they arrive"),
     device: str = typer.Option("auto"),
 ) -> None:
-    """Judge a folder of photos: OK / NG, CSV, and a report with the suspicious area marked."""
+    """Judge a folder of photos: OK / NG, CSV, and a report with the suspicious area marked.
+
+    False alarm? Move its picture from ng/ to confirmed_good/ and similar parts will pass.
+    """
     from .inspection import Inspector, inspect_folder
 
     def show(name: str, v: Any) -> None:
@@ -599,8 +602,16 @@ def inspect_run(
         ins = Inspector.load(model, device)
         if watch:
             console.print(f"watching {images} (Ctrl+C to stop)")
-        inspect_folder(ins, images, out, watch=watch, on_result=show)
-    except FileNotFoundError as e:
+        inspect_folder(
+            ins,
+            images,
+            out,
+            watch=watch,
+            on_result=show,
+            model_dir=model,
+            on_feedback=lambda name, outcome: console.print(f"[cyan]confirmed good[/cyan] {name}: {outcome}"),
+        )
+    except (ValueError, FileNotFoundError) as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1) from None
     except KeyboardInterrupt:
