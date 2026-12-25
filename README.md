@@ -140,6 +140,8 @@ More examples:
 
 ## Visual inspection from good photos only
 
+**[Watch it run in the browser](https://rsasaki0109.github.io/foundation-model-head-training/inspect.html)** (recorded results on four products, mistakes included).
+
 Defect photos are hard to collect, so `fmht inspect` needs none. It stores the frozen patch
 features of good parts and flags whatever is far from all of them. No training, no GPU.
 
@@ -212,7 +214,7 @@ Same defaults, CC BY 4.0 data of real parts:
 | [Coins](https://zenodo.org/records/18773634) from a production line, both faces mixed | 50 | 21% | 26% | 0.865 |
 | | 200 | 22% | 12% | 0.915 |
 | [Sheet metal cracks](https://zenodo.org/records/18731788), 2 cameras, one model each | first 50 | 0% | 41% | 0.998+ |
-| | 50 spread over the session | 0% | 12% | 0.994+ |
+| | 50 spread over the session | <1% | 12% | 0.994+ |
 
 - **Take good photos across the whole shift.** With the first 50 sheet-metal photos, false alarms rose from
   6 of 41 in the first third of the later photos to 21 of 40 in the last third. The appearance drifted. The spread-out

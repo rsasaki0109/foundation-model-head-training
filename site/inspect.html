@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>良品の写真だけで外観検査 | fmht inspect</title>
+  <meta name="description" content="良品の写真50枚だけで不良の疑いを見つける外観検査。不良品の写真もGPUも不要。実際の判定結果を再生します。 Visual inspection learned from 50 photos of good parts only.">
+  <meta property="og:title" content="良品の写真だけで外観検査 | fmht inspect">
+  <meta property="og:description" content="良品50枚を覚えるだけ。不良品の写真もGPUも不要。実際の判定結果を、見逃しも含めて再生します。">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/inspect.css">
+</head>
+<body>
+<nav class="nav"><div class="wrap">
+  <a class="brand" href="./">fmht<span>.</span></a>
+  <div class="links">
+    <a href="https://github.com/rsasaki0109/foundation-model-head-training">GitHub</a>
+    <button id="lang" class="langbtn" type="button">English</button>
+  </div>
+</div></nav>
+
+<main class="wrap ins">
+  <header>
+    <h1 data-t="title"></h1>
+    <p class="lead" data-t="lead"></p>
+  </header>
+
+  <div class="tabs" id="tabs" role="tablist"></div>
+
+  <section class="floor">
+    <div class="stage" id="stage">
+      <div class="learn" id="learn"><p id="learn-t"></p><div id="learn-g"></div></div>
+      <div class="photo" id="photo" hidden><img id="img" alt=""><canvas id="heat"></canvas><div class="scan"></div></div>
+      <div class="verdict" id="verdict" hidden></div>
+      <button class="pause" id="pause" type="button"></button>
+    </div>
+    <div class="side">
+      <div class="count" aria-live="off">
+        <div><b id="n-all">0</b><span data-t="all"></span></div>
+        <div class="ok"><b id="n-ok">0</b><span>OK</span></div>
+        <div class="ng"><b id="n-ng">0</b><span>NG</span></div>
+      </div>
+      <p class="answer" id="answer"></p>
+      <div class="strip" id="strip"></div>
+      <p class="key"><i class="hit"></i><span data-t="k1"></span><i class="miss"></i><span data-t="k2"></span><i class="fa"></i><span data-t="k3"></span></p>
+    </div>
+  </section>
+
+  <section class="strict">
+    <h2 data-t="sTitle"></h2>
+    <p class="sub" id="s-note"></p>
+    <input id="sigma" type="range" min="0" max="3" step="0.25" value="1" aria-label="strictness">
+    <div class="ends"><span data-t="tight"></span><span data-t="loose"></span></div>
+    <div class="bars">
+      <div><span data-t="missed"></span><div class="bar"><i id="b-miss" class="miss"></i></div><b id="t-miss"></b></div>
+      <div><span data-t="false"></span><div class="bar"><i id="b-fa" class="fa"></i></div><b id="t-fa"></b></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-t="hTitle"></h2>
+    <ol class="how"><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li></ol>
+  </section>
+
+  <section>
+    <h2 data-t="lTitle"></h2>
+    <ul class="limits"><li data-t="l1"></li><li data-t="l2"></li><li data-t="l3"></li><li data-t="l4"></li></ul>
+  </section>
+
+  <section>
+    <h2 data-t="tTitle"></h2>
+    <p class="sub" data-t="tText"></p>
+    <pre><code>pip install "foundation-model-head-training[hf] @ git+https://github.com/rsasaki0109/foundation-model-head-training"
+fmht inspect fit  photos/good -o runs/part-a
+fmht inspect test runs/part-a holdout/good holdout/bad
+fmht inspect run  runs/part-a camera/ -o results --watch</code></pre>
+    <a class="btn primary" id="readme" data-t="more"></a>
+  </section>
+
+  <footer class="credit"><p data-t="credit"></p>
+    <p><a href="https://github.com/amazon-science/spot-diff">VisA (pcb4)</a> · <a href="https://zenodo.org/records/18731788">Sheet Metal Components with Crack Defects</a> · <a href="https://zenodo.org/records/16686806">Stripped Wire Dataset</a> · <a href="https://zenodo.org/records/18773634">CoinDefect6k</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p></footer>
+</main>
+<script src="assets/inspect.js" type="module"></script>
+</body>
+</html>
