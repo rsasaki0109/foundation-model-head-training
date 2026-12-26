@@ -5,6 +5,7 @@ const TXT = {
   ja: {
     title: "良品の写真だけで、不良の疑いを見つける",
     lead: "覚えさせるのは良品の写真50枚だけ。不良品の写真も GPU も要りません。下で流れているのは、一度も見せていない写真を実際に判定した記録です。",
+    live: "自分のカメラで試す →",
     pcb4: "電子基板", sheet: "板金の割れ", wire: "電線の皮むき", coin: "コインの刻印",
     all: "検査数", k1: "不良を発見", k2: "見逃し", k3: "過検出（良品なのに NG）",
     learning: "良品50枚を覚えています", pause: "一時停止", play: "再生",
@@ -29,6 +30,7 @@ const TXT = {
   en: {
     title: "Find defects from photos of good parts only",
     lead: "It learns from 50 photos of good parts. No defect photos, no GPU. Playing below: recorded verdicts on photos it had never seen.",
+    live: "Try it with your camera →",
     pcb4: "Circuit board", sheet: "Sheet metal cracks", wire: "Stripped wire", coin: "Coin embossing",
     all: "Inspected", k1: "defect found", k2: "missed", k3: "false alarm (good part marked NG)",
     learning: "Learning 50 good parts", pause: "Pause", play: "Play",

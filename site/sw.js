@@ -1,7 +1,7 @@
 // fmht camera: offline support. Same-origin files are network-first (so updates arrive when online);
 // the JS runtime (jsDelivr) and the model weights (Hugging Face) are cache-first: they are versioned and large.
-const CACHE = "fmht-cam-v2";
-const SHELL = ["cam.html", "manifest.webmanifest", "assets/cam.js", "assets/cam.css", "assets/style.css", "assets/heads.js",
+const CACHE = "fmht-cam-v3";
+const SHELL = ["cam.html", "manifest.webmanifest", "assets/cam.js", "assets/cam.css", "assets/style.css", "assets/heads.js", "live.html", "assets/live.js", "assets/live.css",
   "assets/icon-192.png", "assets/icon-512.png", "assets/play/imagenet_head.json", "assets/play/imagenet_head_int8.bin"];
 const CDN = /(^|\.)(jsdelivr\.net|huggingface\.co|hf\.co|xethub\.hf\.co)$/;
 

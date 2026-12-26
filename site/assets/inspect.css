@@ -67,3 +67,4 @@
 .ins pre { overflow-x: auto; }
 .credit { margin-top: 40px; font-size: .82rem; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .photo.in, .photo.scanning .scan, .learn img { animation: none; opacity: 1; } .photo .scan { display: none; } }
+.ins > .btn.big { margin-top: 16px; }

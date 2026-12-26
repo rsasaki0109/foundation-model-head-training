@@ -141,6 +141,7 @@ More examples:
 ## Visual inspection from good photos only
 
 **[Watch it run in the browser](https://rsasaki0109.github.io/foundation-model-head-training/inspect.html)** (recorded results on four products, mistakes included).
+**[Try it with your camera](https://rsasaki0109.github.io/foundation-model-head-training/live.html)**: show a good part, it learns by itself, and whatever differs glows red (runs on your device).
 
 Defect photos are hard to collect, so `fmht inspect` needs none. It stores the frozen patch
 features of good parts and flags whatever is far from all of them. No training, no GPU.
