@@ -185,6 +185,30 @@ these same test images, so expect somewhat worse results on new products: always
 Splitting photos into 2×2 tiles was tried and did not help overall.
 Reproduce with [`scripts/bench_visa.py`](scripts/bench_visa.py) ([raw numbers](docs/benchmarks/visa_good_only.json)).
 
+### Does it need a foundation model?
+
+Not for every part, but it is the safest default. Same method, only the feature extractor changes
+(AUROC × 100; 100 = perfect, 50 = chance):
+
+| Features | Mean | Circuit board | Cashew | Candle | Macaroni | Wire |
+|---|--:|--:|--:|--:|--:|--:|
+| DINOv2-S (foundation model, the default) | **93** | 95 | 95 | 91 | 88 | 94 |
+| DeiT-S (same size, supervised on ImageNet) | **85** | 92 | 96 | 89 | 66 | 80 |
+| WideResNet-50 (ImageNet) | **84** | 83 | 94 | 77 | 90 | 78 |
+| ResNet-18 (ImageNet) | **79** | 90 | 88 | 79 | 69 | 71 |
+| Raw pixels, no network | **75** | 85 | 95 | 70 | 62 | 62 |
+| DINOv2-S architecture, untrained | **74** | 83 | 93 | 71 | 63 | 61 |
+
+On an easy product (cashew: fixed background, obvious defects) raw pixels do as well. The gap opens on hard
+ones such as stripped wires, and DINOv2-S is the only one that stays at 88 or above on all five. What matters is the
+pretraining: the same architecture with random weights is no better than raw pixels.
+
+This is a small comparison (25 good photos learned, 40 good and 40 defective judged per product), so gaps of a few points are
+noise. The method was tuned with DINOv2, and the ResNets see 256 px images (their usual setting) against
+448-512 px, so both facts favour DINOv2. A small model trained on many defect photos of one fixed part was not
+tested. Reproduce with [`scripts/bench_inspect_models.py`](scripts/bench_inspect_models.py)
+([raw numbers](docs/benchmarks/inspect_models.json)).
+
 ### False alarm? Move the picture
 
 When a good part is marked NG, move its picture from `results/ng/` to `results/confirmed_good/`. A running

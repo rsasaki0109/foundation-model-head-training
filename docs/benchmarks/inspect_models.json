@@ -1,0 +1,62 @@
+{
+ "metric": "AUROC x 100",
+ "protocol": "25 good photos learned, 40 good + 40 defective judged, seed 0, whole frame, 32x32 patches, mean of top 5 patch distances",
+ "image_px": {
+  "dinov2": 448,
+  "deit-supervised": 512,
+  "resnetW50": 256,
+  "resnet18": 256,
+  "pixels": 448,
+  "dinov2-random": 448
+ },
+ "results": {
+  "dinov2": {
+   "pcb4": 94.6,
+   "cashew": 95.4,
+   "candle": 91.0,
+   "macaroni1": 88.0,
+   "wire": 93.6,
+   "mean": 92.5
+  },
+  "deit-supervised": {
+   "pcb4": 92.1,
+   "cashew": 96.0,
+   "candle": 88.8,
+   "macaroni1": 65.8,
+   "wire": 80.2,
+   "mean": 84.6
+  },
+  "resnetW50": {
+   "pcb4": 82.6,
+   "cashew": 93.8,
+   "candle": 77.2,
+   "macaroni1": 89.6,
+   "wire": 77.8,
+   "mean": 84.2
+  },
+  "resnet18": {
+   "pcb4": 89.6,
+   "cashew": 88.2,
+   "candle": 78.6,
+   "macaroni1": 69.0,
+   "wire": 71.1,
+   "mean": 79.3
+  },
+  "pixels": {
+   "pcb4": 85.0,
+   "cashew": 94.8,
+   "candle": 69.8,
+   "macaroni1": 61.8,
+   "wire": 61.6,
+   "mean": 74.6
+  },
+  "dinov2-random": {
+   "pcb4": 83.2,
+   "cashew": 93.1,
+   "candle": 71.1,
+   "macaroni1": 62.6,
+   "wire": 60.5,
+   "mean": 74.1
+  }
+ }
+}
