@@ -148,9 +148,10 @@ function paint(d) {
   c.width = c.height = 480;
   if (!d) return;
   // the most suspicious spot is always visible, also in the frame where the score just dips
-  const small = document.createElement("canvas"), px = new ImageData(G, G), lim = Math.min(S.mem.limit, Memory.score(d));
+  const small = document.createElement("canvas"), px = new ImageData(G, G), top = Memory.score(d);
+  const from = Math.max(0.75 * Math.min(S.mem.limit, top), 0.6 * top); // relative to the peak: mild differences stay dark
   small.width = small.height = G;
-  for (let i = 0; i < P; i++) px.data.set([255, 30, 20, 215 * Math.min(1, Math.max(0, (d[i] - 0.75 * lim) / (0.35 * lim)))], 4 * i);
+  for (let i = 0; i < P; i++) px.data.set([255, 30, 20, 215 * Math.min(1, Math.max(0, (d[i] - from) / (0.9 * top - from)))], 4 * i);
   small.getContext("2d").putImageData(px, 0, 0);
   x.imageSmoothingQuality = "high";
   x.drawImage(small, 0, 0, 480, 480);
