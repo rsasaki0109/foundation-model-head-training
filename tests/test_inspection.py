@@ -177,3 +177,62 @@ def test_feedback_without_original_is_reported(folders):
     (out / "ng" / "90.png.jpg").rename(out / "confirmed_good" / "90.png.jpg")
     log = inspect_folder(ins, folders / "bad", out)
     assert "missing" in log.feedback["90.png.jpg"] and ins.config["n_confirmed"] == 0
+
+
+def faint(seed: int) -> Image.Image:
+    a = np.asarray(part(seed), np.int16).copy()
+    a[34:58, 44:68] += np.array([14, -6, 0], np.int16)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def test_missed_defect_is_learned_from_its_photo(folders):
+    ins = Inspector.fit(folders / "good", "toy-vit", sigma=6)
+    good = [part(s) for s in range(50, 60)]
+    before = [ins.judge(faint(s)).ratio for s in range(70, 76)]
+    m, inbox, out = folders / "m", folders / "inbox", folders / "o"
+    ins.config["threshold"] = 1.1 * ins.judge(faint(80)).score  # make sure that this one is missed
+    ins.save(m)
+    (inbox / "cam").mkdir(parents=True)
+    faint(80).save(inbox / "cam" / "x.png")
+    log = inspect_folder(ins, inbox, out, model_dir=m)
+    assert log.counts()["OK"] == 1
+    ins.config["threshold"] = None
+    faint(80).save(out / "confirmed_bad" / "x.png")
+    part(1).save(out / "confirmed_bad" / "stranger.png")
+    log = inspect_folder(ins, inbox, out, model_dir=m)
+    assert log.feedback["confirmed_bad/x.png"] == "learned"
+    assert log.feedback["confirmed_bad/stranger.png"].startswith("ignored")
+    after = [ins.judge(faint(s)).ratio for s in range(70, 76)]
+    assert np.mean(after) > np.mean(before)
+    assert not any(ins.judge(g).ng for g in good)
+
+    again = Inspector.load(m)
+    assert again.config["n_defects"] == 1 and again.threshold == pytest.approx(ins.threshold, abs=1e-3)
+    assert again.judge(faint(70)).score == pytest.approx(ins.judge(faint(70)).score, abs=1e-2)
+    inspect_folder(again, inbox, out, model_dir=m)  # a restart must not learn it twice
+    assert again.config["n_defects"] == 1
+    again.add_good(faint(81))  # both kinds of feedback work together
+    assert again.config["n_confirmed"] == 1 and again.head is not None
+
+
+def test_same_file_name_in_two_folders_is_not_guessed(folders):
+    ins = Inspector.fit(folders / "good", "toy-vit", sigma=6)
+    inbox, out = folders / "inbox", folders / "o"
+    for i, cam in enumerate(("a", "b")):
+        (inbox / cam).mkdir(parents=True)
+        part(60 + i).save(inbox / cam / "x.png")
+    log = inspect_folder(ins, inbox, out)
+    part(60).save(out / "confirmed_bad" / "x.png")
+    part(61).save(out / "confirmed_bad" / "b__x.png")
+    log = inspect_folder(ins, inbox, out)
+    assert "ambiguous" in log.feedback["confirmed_bad/x.png"]
+    assert log.feedback["confirmed_bad/b__x.png"] == "learned"
+
+
+def test_cli_fit_with_defect_photos(folders):
+    run = CliRunner().invoke
+    args = ["inspect", "fit", str(folders / "good"), "-o", str(folders / "m"), "--backbone", "toy-vit"]
+    r = run(app, [*args, "--bad", str(folders / "bad")])
+    assert r.exit_code == 0 and "6 photos of defects" in " ".join(r.output.split())
+    (folders / "none").mkdir()
+    assert run(app, [*args, "--bad", str(folders / "none")]).exit_code == 1

@@ -185,6 +185,31 @@ these same test images, so expect somewhat worse results on new products: always
 Splitting photos into 2×2 tiles was tried and did not help overall.
 Reproduce with [`scripts/bench_visa.py`](scripts/bench_visa.py) ([raw numbers](docs/benchmarks/visa_good_only.json)).
 
+### Missed a defect? Copy its photo
+
+Copy the photo of the missed defect to `results/confirmed_bad/`, or move an NG picture there. Nobody has to mark where
+the defect is. A running `--watch` (or the next `run`) learns it. Defect photos you already have go in at the start:
+
+```bash
+fmht inspect fit photos/good --bad photos/bad -o runs/part-a
+```
+
+| Missed / false alarms | Good photos only | + 1 defect photo | + 3 | + 10 |
+|---|--:|--:|--:|--:|
+| VisA, mean of 12 products | 13% / 13% | 12% / 13% | 9% / 12% | **8% / 12%** |
+| of these: macaroni1 | 31% / 8% | 21% / 10% | 14% / 10% | **13% / 10%** |
+| of these: macaroni2 | 42% / 12% | 41% / 13% | 32% / 10% | **28% / 9%** |
+| Wires | 7% / 17% | 7% / 17% | 5% / 15% | **3% / 12%** |
+| Coins | 18% / 27% | 15% / 26% | 13% / 26% | **8% / 24%** |
+| Sheet metal | 0% / 20% | 0% / 14% | 0% / 10% | **0% / 8%** |
+
+A small linear head is trained on the frozen features, defect patches against the oddest good patches, in well under a second on CPU. Its
+response adds to the distance from good, so unknown defects are still looked for. Teaching one kind of wire
+defect left the other kind about where it was (10% to 8% missed, 3% to 4%).
+Randomly chosen defect photos, 4 draws, judged on photos that were not taught. The settings were chosen on VisA; wires, coins and
+sheet metal were only used to check. Like a wrong "good", a good part taught as a defect can only be undone by running `fit` again.
+[Raw numbers](docs/benchmarks/known_defects.json).
+
 ### Fewer misses with a larger model? Sometimes
 
 ```bash

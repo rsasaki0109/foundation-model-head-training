@@ -36,6 +36,10 @@ IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 MIN_GOOD = 5
 FORMAT = 2
 MAX_CONFIRMED = 200  # every confirmed photo makes judging a little slower
+DEFECT_PATCHES = 10  # taken from each photo of a known defect: the most suspicious ones
+HARD_PATCHES = 20  # taken from each good photo: the ones that look most like a defect
+DEFECT_WEIGHT = 2.0  # of the defect head, times the usual score of good photos
+DEFECT_RIDGE = 0.01
 
 
 def list_images(folder: str | Path) -> list[Path]:
@@ -128,11 +132,16 @@ class Inspector:
         self.maps = maps.cpu()  # (n_good, P) distance of each fitted photo to all *other* good photos
         self.config = config
         self.device = next(backbone.parameters()).device
+        self.defects = torch.empty(0, bank.shape[1])  # patches of known defects
+        self.odd_good = torch.empty(0, bank.shape[1])  # odd patches of confirmed good photos
+        self.head: tuple[torch.Tensor, torch.Tensor] | None = None  # (mean, scaled weights)
+        self.boost: torch.Tensor | None = None  # (n_good, P) held-out response of the head
 
     # ------------------------------------------------------------------ threshold
     @property
     def good_scores(self) -> torch.Tensor:
-        return image_score(self.maps * self.area)
+        maps = self.maps if self.boost is None else self.maps + self.boost
+        return image_score(maps * self.area)
 
     @property
     def threshold(self) -> float:
@@ -229,7 +238,10 @@ class Inspector:
         t0 = time.perf_counter()
         feats = self._features(self.backbone, [image], self.config["image_size"])[0]
         dist = torch.zeros(len(feats))  # background positions stay 0 and cost nothing
-        dist[self.area] = self._distance(feats[self.area.to(feats.device)], self.bank).cpu()
+        part = feats[self.area.to(feats.device)]
+        dist[self.area] = self._distance(part, self.bank).cpu()
+        if self.head is not None:
+            dist[self.area] += self._response(part.cpu(), *self.head)
         score, thr, g = float(image_score(dist[None])[0]), self.threshold, self.config["grid"]
         heat = dist.view(g, g).numpy()
         box = None
@@ -253,11 +265,69 @@ class Inspector:
                 f"{MAX_CONFIRMED} photos were already added: run fit again on recent good photos"
             )
         feats = self._features(self.backbone, [image], self.config["image_size"])[0]
+        self.odd_good = torch.cat([self.odd_good, self._suspicious(feats, HARD_PATCHES)])
         n, p = self.maps.shape
         dist = self._distance(self.bank[: n * p], feats).view(n, p).cpu()
         self.maps = torch.minimum(self.maps, dist)
         self.bank = torch.cat([self.bank, feats])
         self.config["n_confirmed"] += 1
+        self._fit_head()
+
+    # ------------------------------------------------------------------ learn from known defects
+    def add_bad(self, *images: Any) -> None:
+        """Teach photos of known defects. Nobody has to mark where the defect is.
+
+        The most suspicious patches of each photo become examples of defects, and a small
+        linear head learns to tell them from the oddest patches of the good photos. Its
+        response adds to the distance, so unknown kinds of defects are still found.
+        """
+        for im in images:
+            feats = self._features(self.backbone, [im], self.config["image_size"])[0]
+            self.defects = torch.cat([self.defects, self._suspicious(feats, DEFECT_PATCHES)])
+            self.config["n_defects"] = self.config.get("n_defects", 0) + 1
+        self._fit_head()
+
+    def _suspicious(self, feats: torch.Tensor, k: int) -> torch.Tensor:
+        """(P, D) -> the ``k`` patches of the part that are farthest from everything good."""
+        part = feats[self.area.to(feats.device)]
+        return part[self._distance(part, self.bank).topk(min(k, len(part))).indices].cpu()
+
+    @staticmethod
+    def _response(feats: torch.Tensor, mean: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
+        return ((feats - mean) @ w).clamp(min=0)
+
+    def _fit_head(self) -> None:
+        """Closed-form ridge regression, defect against good, both sides weighted equally.
+
+        Every fitted photo is scored by a head that did not see it. Otherwise the good
+        scores, and with them the threshold, come out too low and false alarms rise.
+        """
+        if not len(self.defects):
+            return
+        n, p = self.maps.shape
+        d = self.defects.shape[1]
+        fitted = self.bank[: n * p].view(n, p, d).cpu().float()
+        k = min(HARD_PATCHES, int(self.area.sum()))
+        odd = (self.maps * self.area).topk(k, dim=1).indices
+        neg = torch.gather(fitted, 1, odd[..., None].expand(-1, -1, d)).double()  # (n, k, d)
+        pos, extra = self.defects.double(), self.odd_good.double()
+        pos_mean, pos_cov = pos.mean(0), pos.T @ pos / len(pos)
+        total = neg.sum((0, 1)) + extra.sum(0)
+        scatter = torch.einsum("nkd,nke->de", neg, neg) + extra.T @ extra
+        # relative to the usual distances: these differ a lot between backbones
+        scale = 0.5 * DEFECT_WEIGHT * float(image_score(self.maps * self.area).mean())
+        count, ridge = n * k + len(extra), DEFECT_RIDGE * torch.eye(d, dtype=torch.float64)
+
+        def solve(skip: int | None) -> tuple[torch.Tensor, torch.Tensor]:
+            t, s, c = total, scatter, count
+            if skip is not None:
+                t, s, c = t - neg[skip].sum(0), s - neg[skip].T @ neg[skip], c - k
+            mean = 0.5 * (pos_mean + t / c)
+            cov = 0.5 * (pos_cov + s / c) - torch.outer(mean, mean)
+            return mean.float(), scale * torch.linalg.solve(cov + ridge, pos_mean - mean).float()
+
+        self.head = solve(None)
+        self.boost = torch.stack([self._response(fitted[i], *solve(i)) for i in range(n)])
 
     # ------------------------------------------------------------------ save / load
     def save(self, out: str | Path) -> Path:
@@ -268,6 +338,8 @@ class Inspector:
                 "bank": self.bank.half().cpu().contiguous(),
                 "maps": self.maps.contiguous(),
                 "area": self.area.contiguous(),
+                "defects": self.defects.half().contiguous(),
+                "odd_good": self.odd_good.half().contiguous(),
             },
             str(out / "inspector.safetensors.tmp"),
         )
@@ -287,7 +359,11 @@ class Inspector:
         size = None if config["backbone"] == "toy-vit" else config["image_size"]
         dev = resolve_device(device)
         bb = load_backbone(config["backbone"], image_size=size).to(dev).eval()
-        return cls(bb, t["bank"].float().to(dev), t["maps"], t["area"], config)
+        ins = cls(bb, t["bank"].float().to(dev), t["maps"], t["area"], config)
+        if "defects" in t:  # absent in files written before known defects could be taught
+            ins.defects, ins.odd_good = t["defects"].float(), t["odd_good"].float()
+            ins._fit_head()
+        return ins
 
 
 # ---------------------------------------------------------------------- pictures
@@ -329,13 +405,15 @@ FIELDS = ["time", "file", "result", "score", "threshold", "ratio", "ms"]
 class ResultLog:
     """``results.csv`` + overlay pictures of NG parts + ``report.html`` in one folder.
 
-    Moving a picture from ``ng/`` to ``confirmed_good/`` says "this part is good".
+    Moving a picture from ``ng/`` to ``confirmed_good/`` says "this part is good". Putting a
+    picture from ``ng/``, or the photo of a missed defect, in ``confirmed_bad/`` says "defective".
     """
 
     def __init__(self, out: str | Path):
         self.out = Path(out)
         (self.out / "ng").mkdir(parents=True, exist_ok=True)
         (self.out / "confirmed_good").mkdir(exist_ok=True)
+        (self.out / "confirmed_bad").mkdir(exist_ok=True)
         self.feedback_csv = self.out / "feedback.csv"
         self.feedback: dict[str, str] = {}  # picture -> outcome
         if self.feedback_csv.exists():
@@ -373,10 +451,22 @@ class ResultLog:
         self.seen.add(name)
 
     def new_feedback(self) -> list[tuple[str, str | None]]:
-        """(picture, original file) moved to ``confirmed_good/`` and not handled yet."""
+        """(picture, original file) put in a ``confirmed_*`` folder and not handled yet.
+
+        Pictures in ``confirmed_bad/`` keep the folder in their name. There a missed defect
+        has no NG picture, so a copy of the photo itself is recognised by its file name.
+        """
         names = {self._picture(r["file"]): r["file"] for r in self.rows if r["result"] == "NG"}
-        found = [p.name for p in list_images(self.out / "confirmed_good")]
-        return [(n, names.get(n)) for n in found if n not in self.feedback]
+        found = [(p.name, names.get(p.name)) for p in list_images(self.out / "confirmed_good")]
+        photos: dict[str, set[str]] = {}
+        for r in self.rows:
+            for n in (r["file"].replace("/", "__"), r["file"].rsplit("/", 1)[-1]):
+                photos.setdefault(n, set()).add(r["file"])
+        for p in list_images(self.out / "confirmed_bad"):
+            same = photos.get(p.name, set())
+            photo = names.get(p.name) or (next(iter(same)) if len(same) == 1 else None)
+            found.append((f"confirmed_bad/{p.name}", photo))
+        return [x for x in found if x[0] not in self.feedback]
 
     def add_feedback(self, picture: str, outcome: str, threshold: float) -> None:
         new = not self.feedback_csv.exists()
@@ -404,11 +494,20 @@ class ResultLog:
                 continue
             pic = self._picture(r["file"])
             ok = (self.out / "confirmed_good" / pic).exists()
+            bad = (self.out / "confirmed_bad" / pic).exists()
             confirmed += ok
+            place = "confirmed_good" if ok else "confirmed_bad" if bad else "ng"
+            note = (
+                "<br>confirmed good / 良品と確認済み"
+                if ok
+                else "<br>confirmed defect / 不良と確認済み"
+                if bad
+                else ""
+            )
             cards += (
-                f'<figure><img loading="lazy" src="{"confirmed_good" if ok else "ng"}/{quote(pic)}" alt="">'
+                f'<figure><img loading="lazy" src="{place}/{quote(pic)}" alt="">'
                 f"<figcaption><b>{html.escape(r['file'])}</b><br>{html.escape(r['time'])} · "
-                f"×{html.escape(r['ratio'])}{'<br>confirmed good / 良品と確認済み' if ok else ''}</figcaption></figure>"
+                f"×{html.escape(r['ratio'])}{note}</figcaption></figure>"
             )
         errors = "".join(f"<li>{html.escape(r['file'])}</li>" for r in self.rows if r["result"] == "ERROR")
         page = f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -425,6 +524,8 @@ figcaption{{padding:8px 10px;overflow-wrap:anywhere}}</style>
 <p>×: score relative to the threshold / しきい値に対する倍率。<a href="results.csv">results.csv</a></p>
 <p>False alarm? Move its picture from <code>ng</code> to <code>confirmed_good</code>.
 / 良品なのに NG になったら、<code>ng</code> の画像を <code>confirmed_good</code> へ移してください。</p>
+<p>Missed a defect? Copy its photo to <code>confirmed_bad</code>.
+/ 不良を見逃したら、元の写真を <code>confirmed_bad</code> へコピーしてください。</p>
 <main>{cards}</main>{"<h2>Unreadable / 読込失敗</h2><ul>" + errors + "</ul>" if errors else ""}
 """
         tmp = self.out / "report.html.tmp"
@@ -440,14 +541,19 @@ def learn_feedback(
     model_dir: str | Path | None = None,
     on_feedback: Callable[[str, str], None] | None = None,
 ) -> int:
-    """Teach the originals of all pictures moved to ``confirmed_good/``. Returns how many were new."""
+    """Teach the originals of all pictures in the ``confirmed_*`` folders. Returns how many were new."""
     new = log.new_feedback()
     for picture, name in new:
         if name is None:  # never learn from an unknown picture: it may be an overlay or another part
-            outcome = "ignored: not an NG picture of this folder"
+            outcome = (
+                "ignored: not a photo that was inspected here, or its name is ambiguous"
+                if picture.startswith("confirmed_bad/")
+                else "ignored: not an NG picture of this folder"
+            )
         else:
             try:
-                ins.add_good(load_image(root / name))
+                teach = ins.add_bad if picture.startswith("confirmed_bad/") else ins.add_good
+                teach(load_image(root / name))
             except ValueError as e:
                 outcome = f"ignored: {e}"
             except OSError:
@@ -479,7 +585,7 @@ def inspect_folder(
     An unreadable image is reported as ERROR, never as OK.
 
     Pictures moved from ``out/ng`` to ``out/confirmed_good`` are learned as good before the next
-    photo is judged; ``model_dir`` is where the updated inspector is saved.
+    photo is judged, and photos in ``out/confirmed_bad`` as defective; ``model_dir`` is where the updated inspector is saved.
     """
     root, log = Path(folder), ResultLog(out)
     out_abs = log.out.resolve()

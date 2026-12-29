@@ -547,9 +547,12 @@ def inspect_fit(
     max_images: int = typer.Option(50, help="good photos to use (more is better and slower)"),
     sigma: float = typer.Option(1.0, help="strictness: lower misses fewer defects, raises more false alarms"),
     whole_frame: bool = typer.Option(False, "--whole-frame", help="also judge the background"),
+    bad: Path | None = typer.Option(
+        None, "--bad", help="folder with a few photos of defects, if you have any"
+    ),
     device: str = typer.Option("auto"),
 ) -> None:
-    """Learn what good parts look like. No defect photos needed."""
+    """Learn what good parts look like. No defect photos needed, but a few help."""
     from .inspection import Inspector, draw_area, list_images
 
     try:
@@ -564,12 +567,20 @@ def inspect_fit(
                 device,
                 progress=lambda i, n: status.update(f"reading good photos {i}/{n}"),
             )
+            if bad is not None:
+                photos = list_images(bad)
+                if not photos:
+                    raise ValueError(f"no photos in {bad}")
+                status.update(f"reading {len(photos)} photos of defects")
+                ins.add_bad(*photos)
     except (ValueError, FileNotFoundError) as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1) from None
     ins.save(out)
     n = ins.config["n_good"]
-    console.print(f"learned {n} good photos, threshold {ins.threshold:.4f} -> {out}")
+    known = ins.config.get("n_defects", 0)
+    also = f" and {known} photos of defects" if known else ""
+    console.print(f"learned {n} good photos{also}, threshold {ins.threshold:.4f} -> {out}")
     draw_area(list_images(good)[0], ins).save(out / "area.jpg")
     share = 100 * float(ins.area.float().mean())
     console.print(f"judging {share:.0f}% of the frame; dark parts of {out / 'area.jpg'} are ignored")
@@ -588,6 +599,7 @@ def inspect_run(
     """Judge a folder of photos: OK / NG, CSV, and a report with the suspicious area marked.
 
     False alarm? Move its picture from ng/ to confirmed_good/ and similar parts will pass.
+    Missed a defect? Copy its photo to confirmed_bad/ and similar defects will be found.
     """
     from .inspection import Inspector, inspect_folder
 
@@ -609,7 +621,7 @@ def inspect_run(
             watch=watch,
             on_result=show,
             model_dir=model,
-            on_feedback=lambda name, outcome: console.print(f"[cyan]confirmed good[/cyan] {name}: {outcome}"),
+            on_feedback=lambda name, outcome: console.print(f"[cyan]confirmed[/cyan] {name}: {outcome}"),
         )
     except (ValueError, FileNotFoundError) as e:
         console.print(f"[red]{e}[/red]")
