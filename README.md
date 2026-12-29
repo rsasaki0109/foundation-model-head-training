@@ -185,6 +185,27 @@ these same test images, so expect somewhat worse results on new products: always
 Splitting photos into 2×2 tiles was tried and did not help overall.
 Reproduce with [`scripts/bench_visa.py`](scripts/bench_visa.py) ([raw numbers](docs/benchmarks/visa_good_only.json)).
 
+### Fewer misses with a larger model? Sometimes
+
+```bash
+fmht inspect fit photos/good -o runs/part-a-precise --backbone dinov2-b --image-size 672
+```
+
+| Missed / false alarms | Default (S, 448 px) | S, 672 px | B, 672 px |
+|---|--:|--:|--:|
+| VisA, mean of 12 products | 14% / 13% | 11% / 12% | **9% / 11%** |
+| Stripped wires | **5% / 20%** | 5% / 18% | 20% / 15% |
+| Coins | 22% / 28% | 18% / 35% | 32% / 18% |
+| Sheet metal | 0% / 20% | 0% / 20% | 0% / 20% |
+| Time per photo, 4-core CPU | 0.4 s | not measured | 2.8 s |
+
+The large setting was found on VisA and helps there, above all on small parts (macaroni2: 35% to 15% missed). On
+wires and coins, which played no part in that choice, it misses **more**. So the default stays, and the large setting is
+worth a try on small parts: fit both and compare them with `fmht inspect test` on your own photos.
+Each cell judges only 40 good and 40 defective photos per product, so differences of up to about 10 points on a single product can be chance.
+Adding features from middle layers and other ways of scoring did not help.
+([raw numbers](docs/benchmarks/inspect_precise.json))
+
 ### Does it need a foundation model?
 
 Not for every part, but it is the safest default. Same method, only the feature extractor changes

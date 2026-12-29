@@ -228,7 +228,8 @@ class Inspector:
     def judge(self, image: Any) -> Verdict:
         t0 = time.perf_counter()
         feats = self._features(self.backbone, [image], self.config["image_size"])[0]
-        dist = self._distance(feats, self.bank).cpu() * self.area
+        dist = torch.zeros(len(feats))  # background positions stay 0 and cost nothing
+        dist[self.area] = self._distance(feats[self.area.to(feats.device)], self.bank).cpu()
         score, thr, g = float(image_score(dist[None])[0]), self.threshold, self.config["grid"]
         heat = dist.view(g, g).numpy()
         box = None

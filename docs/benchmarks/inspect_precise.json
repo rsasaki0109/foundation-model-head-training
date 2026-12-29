@@ -1,0 +1,268 @@
+{
+ "protocol": "50 good photos learned, 40 good + 40 defective judged (seed 1), sigma 1, last layer, part area. VisA picks: seed 0. wire/coin/sheet: not used for any choice of defaults",
+ "results": {
+  "dinov2-s 448": {
+   "candle": {
+    "missed": 0.1,
+    "false_alarm": 0.075,
+    "auroc": 0.951
+   },
+   "capsules": {
+    "missed": 0.15,
+    "false_alarm": 0.075,
+    "auroc": 0.972
+   },
+   "cashew": {
+    "missed": 0.175,
+    "false_alarm": 0.05,
+    "auroc": 0.946
+   },
+   "chewinggum": {
+    "missed": 0.05,
+    "false_alarm": 0.1,
+    "auroc": 0.983
+   },
+   "fryum": {
+    "missed": 0.075,
+    "false_alarm": 0.05,
+    "auroc": 0.969
+   },
+   "macaroni1": {
+    "missed": 0.375,
+    "false_alarm": 0.075,
+    "auroc": 0.825
+   },
+   "macaroni2": {
+    "missed": 0.35,
+    "false_alarm": 0.1,
+    "auroc": 0.816
+   },
+   "pcb1": {
+    "missed": 0.1,
+    "false_alarm": 0.2,
+    "auroc": 0.959
+   },
+   "pcb2": {
+    "missed": 0.175,
+    "false_alarm": 0.2,
+    "auroc": 0.919
+   },
+   "pcb3": {
+    "missed": 0.05,
+    "false_alarm": 0.3,
+    "auroc": 0.955
+   },
+   "pcb4": {
+    "missed": 0.0,
+    "false_alarm": 0.225,
+    "auroc": 0.969
+   },
+   "pipe_fryum": {
+    "missed": 0.025,
+    "false_alarm": 0.15,
+    "auroc": 0.978
+   },
+   "wire": {
+    "missed": 0.05,
+    "false_alarm": 0.2,
+    "auroc": 0.949
+   },
+   "coin": {
+    "missed": 0.225,
+    "false_alarm": 0.275,
+    "auroc": 0.862
+   },
+   "sheet": {
+    "missed": 0.0,
+    "false_alarm": 0.2,
+    "auroc": 0.989
+   }
+  },
+  "dinov2-s 672": {
+   "candle": {
+    "missed": 0.125,
+    "false_alarm": 0.075,
+    "auroc": 0.937
+   },
+   "capsules": {
+    "missed": 0.125,
+    "false_alarm": 0.05,
+    "auroc": 0.973
+   },
+   "cashew": {
+    "missed": 0.125,
+    "false_alarm": 0.15,
+    "auroc": 0.953
+   },
+   "chewinggum": {
+    "missed": 0.05,
+    "false_alarm": 0.05,
+    "auroc": 0.984
+   },
+   "fryum": {
+    "missed": 0.075,
+    "false_alarm": 0.025,
+    "auroc": 0.97
+   },
+   "macaroni1": {
+    "missed": 0.375,
+    "false_alarm": 0.15,
+    "auroc": 0.815
+   },
+   "macaroni2": {
+    "missed": 0.25,
+    "false_alarm": 0.075,
+    "auroc": 0.901
+   },
+   "pcb1": {
+    "missed": 0.025,
+    "false_alarm": 0.175,
+    "auroc": 0.978
+   },
+   "pcb2": {
+    "missed": 0.15,
+    "false_alarm": 0.1,
+    "auroc": 0.948
+   },
+   "pcb3": {
+    "missed": 0.025,
+    "false_alarm": 0.175,
+    "auroc": 0.981
+   },
+   "pcb4": {
+    "missed": 0.0,
+    "false_alarm": 0.225,
+    "auroc": 0.989
+   },
+   "pipe_fryum": {
+    "missed": 0.025,
+    "false_alarm": 0.15,
+    "auroc": 0.984
+   },
+   "wire": {
+    "missed": 0.05,
+    "false_alarm": 0.175,
+    "auroc": 0.958
+   },
+   "coin": {
+    "missed": 0.175,
+    "false_alarm": 0.35,
+    "auroc": 0.816
+   },
+   "sheet": {
+    "missed": 0.0,
+    "false_alarm": 0.2,
+    "auroc": 0.969
+   }
+  },
+  "dinov2-b 448": {
+   "candle": {
+    "missed": 0.125,
+    "false_alarm": 0.125,
+    "auroc": 0.961
+   },
+   "capsules": {
+    "missed": 0.125,
+    "false_alarm": 0.125,
+    "auroc": 0.97
+   },
+   "macaroni1": {
+    "missed": 0.275,
+    "false_alarm": 0.025,
+    "auroc": 0.873
+   },
+   "macaroni2": {
+    "missed": 0.225,
+    "false_alarm": 0.125,
+    "auroc": 0.891
+   },
+   "pcb2": {
+    "missed": 0.1,
+    "false_alarm": 0.225,
+    "auroc": 0.917
+   },
+   "pcb3": {
+    "missed": 0.075,
+    "false_alarm": 0.15,
+    "auroc": 0.949
+   }
+  },
+  "dinov2-b 672": {
+   "candle": {
+    "missed": 0.025,
+    "false_alarm": 0.175,
+    "auroc": 0.967
+   },
+   "capsules": {
+    "missed": 0.075,
+    "false_alarm": 0.025,
+    "auroc": 0.983
+   },
+   "cashew": {
+    "missed": 0.075,
+    "false_alarm": 0.1,
+    "auroc": 0.96
+   },
+   "chewinggum": {
+    "missed": 0.05,
+    "false_alarm": 0.05,
+    "auroc": 0.99
+   },
+   "fryum": {
+    "missed": 0.15,
+    "false_alarm": 0.075,
+    "auroc": 0.956
+   },
+   "macaroni1": {
+    "missed": 0.3,
+    "false_alarm": 0.1,
+    "auroc": 0.855
+   },
+   "macaroni2": {
+    "missed": 0.15,
+    "false_alarm": 0.1,
+    "auroc": 0.899
+   },
+   "pcb1": {
+    "missed": 0.025,
+    "false_alarm": 0.1,
+    "auroc": 0.969
+   },
+   "pcb2": {
+    "missed": 0.075,
+    "false_alarm": 0.15,
+    "auroc": 0.98
+   },
+   "pcb3": {
+    "missed": 0.075,
+    "false_alarm": 0.125,
+    "auroc": 0.961
+   },
+   "pcb4": {
+    "missed": 0.0,
+    "false_alarm": 0.2,
+    "auroc": 0.981
+   },
+   "pipe_fryum": {
+    "missed": 0.025,
+    "false_alarm": 0.1,
+    "auroc": 0.99
+   },
+   "wire": {
+    "missed": 0.2,
+    "false_alarm": 0.15,
+    "auroc": 0.914
+   },
+   "coin": {
+    "missed": 0.325,
+    "false_alarm": 0.175,
+    "auroc": 0.84
+   },
+   "sheet": {
+    "missed": 0.0,
+    "false_alarm": 0.2,
+    "auroc": 0.986
+   }
+  }
+ }
+}
