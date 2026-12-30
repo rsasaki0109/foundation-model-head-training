@@ -98,7 +98,7 @@ fmht.Predictor.load("runs/c10").predict(["img.jpg"])
 
 **[ブラウザで動きを見る](https://rsasaki0109.github.io/foundation-model-head-training/inspect.html)**（4 品種の実際の判定記録。見逃しと過検出も含みます）
 
-**[自分のカメラで試す](https://rsasaki0109.github.io/foundation-model-head-training/live.html)**（良品を映すと自動で覚え、違うところが赤く光ります。端末の中だけで動きます）
+**[自分のカメラで試す](https://rsasaki0109.github.io/foundation-model-head-training/live.html)**（良品を映すと自動で覚え、違うところが赤く光ります。判定が違ったら「これは良品」「これは不良」を押すと、その場で覚えます。端末の中だけで動きます）
 
 不良品の写真は集まりにくいので、`fmht inspect` は良品の写真だけで動きます。良品の凍結パッチ特徴を記憶し、どの良品とも似ていない箇所を不良の疑いとして示します。学習も GPU も不要です。
 

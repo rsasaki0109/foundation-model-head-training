@@ -25,9 +25,17 @@ main[data-state=other] { --s: #d98a00; }
 .card button { margin-top: 10px; }
 .card button, #again { min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #fff; color: #111318; font: inherit; font-weight: 700; cursor: pointer; }
 .card button[hidden] { display: none; }
-#again:disabled { opacity: .35; }
+button:disabled { opacity: .35; }
+[hidden] { display: none !important; }
 .foot { padding: 14px 16px 32px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
-.foot > .shots, .foot > p { grid-column: 1 / -1; }
+.foot > .shots, .foot > p, .teach { grid-column: 1 / -1; }
+.teach { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; align-items: center; }
+.teach p { grid-column: 1 / -1; }
+.teach button { min-height: 48px; border: 2px solid; border-radius: 10px; background: none; color: #eceef2; font: inherit; font-weight: 700; cursor: pointer; }
+#good { border-color: #23a55a; }
+#bad { border-color: #e5372b; }
+#taught { white-space: nowrap; font-size: .92rem; color: #b5bccb; }
+#undo { min-height: 44px; border: 0; justify-self: end; text-decoration: underline; font-weight: 400; }
 .nums b { font-size: 1.6rem; font-variant-numeric: tabular-nums; margin-left: 4px; }
 .shots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .shots:empty { display: none; }
