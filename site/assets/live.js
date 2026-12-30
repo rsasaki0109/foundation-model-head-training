@@ -23,9 +23,9 @@ const AIM_MS = 3000, LEARN_MIN = 16, LEARN_MAX = 24, LEARN_MS = 8000;
 const TXT = {
   ja: {
     other: "English", back: "検査デモ", lib: "準備しています", dl: (a, b) => `初回だけモデルを読み込みます（${a} / ${b} MB）`,
-    cam: "カメラの使用を許可してください", aim: (s) => `良品を映してください（${s}）`, aimMsg: "映したものを、このあと自動で覚えます。",
+    cam: "カメラの使用を許可してください", aim: (s) => `良品を映してください（${s}）`, aimMsg: "試すだけなら、目の前の机の上で大丈夫です。このあと自動で覚えます。",
     learn: "覚えています", learnMsg: "良品を映したまま、少しだけ動かしてください。良品がいくつかあれば、順に見せてください。",
-    ok: "OK", okMsg: "覚えた良品と同じです", ng: "NG", ngMsg: "赤いところが良品と違います",
+    ok: "OK", okMsg: "覚えたときと同じです。何か置いたり、動かしたりしてみてください。", ng: "NG", ngMsg: "赤いところが良品と違います",
     diff: "別の物が映っています", diffMsg: "これを検査したいときは「覚え直す」を押してください。",
     n: "NG の回数", again: "覚え直す", tip: "傷・汚れ・欠け・部品の有無など、見た目の違いを探します。明るさや向きが大きく変わると、良品でも赤くなることがあります。映像は端末の外へ送られません。",
     perf: (ms) => `1回の判定 ${ms} ms`, noCam: "カメラを使えません", noCamMsg: "ブラウザの設定でカメラを許可してから、もう一度お試しください。", retry: "もう一度",
@@ -35,9 +35,9 @@ const TXT = {
   },
   en: {
     other: "日本語", back: "Inspection demo", lib: "Getting ready", dl: (a, b) => `Loading the model, first time only (${a} / ${b} MB)`,
-    cam: "Please allow the camera", aim: (s) => `Show a good part (${s})`, aimMsg: "It will be remembered automatically.",
+    cam: "Please allow the camera", aim: (s) => `Show a good part (${s})`, aimMsg: "Just trying it out? The desk in front of you will do. It is remembered automatically.",
     learn: "Learning", learnMsg: "Keep the good part in view and move it a little. If you have several, show them one after another.",
-    ok: "OK", okMsg: "Looks like the good part", ng: "NG", ngMsg: "Red areas differ from the good part",
+    ok: "OK", okMsg: "Same as what it learned. Try adding or moving something.", ng: "NG", ngMsg: "Red areas differ from the good part",
     diff: "This is something else", diffMsg: "To inspect this instead, press “Learn again”.",
     n: "NG count", again: "Learn again", tip: "It looks for visible differences: scratches, dirt, chips, missing pieces. A big change of light or angle can turn a good part red. The video never leaves your device.",
     perf: (ms) => `${ms} ms per check`, noCam: "Cannot use the camera", noCamMsg: "Allow the camera in your browser settings and try again.", retry: "Try again",
