@@ -96,9 +96,12 @@ fmht.Predictor.load("runs/c10").predict(["img.jpg"])
 
 ## 良品の写真だけで外観検査
 
-**[ブラウザで動きを見る](https://rsasaki0109.github.io/foundation-model-head-training/inspect.html)**（4 品種の実際の判定記録。見逃しと過検出も含みます）
+**[自分のカメラで試す](https://rsasaki0109.github.io/foundation-model-head-training/live.html)**：机の上を映すと自動で覚え、なくなった物・増えた物・動いた物が赤く光ります。判定が違ったら「これは良品」「これは不良」を押すと、その場で覚えます（端末の中だけで動きます）。**[30 秒の動画を見る](https://rsasaki0109.github.io/foundation-model-head-training/inspect.html)**
 
-**[自分のカメラで試す](https://rsasaki0109.github.io/foundation-model-head-training/live.html)**（良品を映すと自動で覚え、違うところが赤く光ります。判定が違ったら「これは良品」「これは不良」を押すと、その場で覚えます。端末の中だけで動きます）
+<p align="center"><img src="docs/assets/desk.jpg" width="820" alt="OK の机と、なくなったスマホ・動いたカップ・増えた付箋の場所が赤く光る様子"></p>
+<p align="center"><sub>机の写真を加工した映像に対する、実際のページの判定です（写真：Sajjad Hussain M、Burst）。</sub></p>
+
+製品の検査には、同じ考え方の PC 用コマンドを使います。
 
 不良品の写真は集まりにくいので、`fmht inspect` は良品の写真だけで動きます。良品の凍結パッチ特徴を記憶し、どの良品とも似ていない箇所を不良の疑いとして示します。学習も GPU も不要です。
 
@@ -109,9 +112,6 @@ fmht inspect run  runs/part-a camera/ -o results --watch  # 新しい写真が�
 ```
 
 `run` は `results.csv`、`report.html`、疑わしい箇所に印を付けた NG 画像を出力します。再起動すると続きから再開し、読み込めない写真は OK にせず ERROR として報告します。部品の位置は自動で見つけ、背景は無視します（`fit` 後に `area.jpg` で確認できます）。
-
-<p align="center"><img src="docs/assets/inspect.jpg" width="720" alt="採点範囲、検出した不良 3 枚、OK の良品 1 枚、過検出 1 枚"></p>
-<p align="center"><sub><a href="https://github.com/amazon-science/spot-diff">VisA</a>（CC BY 4.0）の pcb4 に判定結果を重ねたものです。</sub></p>
 
 VisA での結果（品種ごとに良品 50 枚、DINOv2-S、448 px、4 コア CPU で 1 枚約 0.4 秒）:
 

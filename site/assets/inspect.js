@@ -3,8 +3,12 @@ const $ = (id) => document.getElementById(id);
 const PRODUCTS = ["pcb4", "sheet", "wire", "coin"];
 const TXT = {
   ja: {
-    title: "良品の写真だけで、不良の疑いを見つける",
-    lead: "覚えさせるのは良品の写真50枚だけ。不良品の写真も GPU も要りません。下で流れているのは、一度も見せていない写真を実際に判定した記録です。",
+    title: "いつもと違うところが、赤く光る",
+    lead: "机の上をカメラに映すだけで覚えます。何かがなくなったり、増えたりすると、その場所が光ります。用意する物はありません。",
+    d1: "スマホを何かに立てかけて、今の机の上を映します。", d2: "15秒ほどで覚えて、緑の OK が出ます。", d3: "何か1つどけるか、置いてみてください。変わった場所が赤く光ります。",
+    dNote: "動画は実際のページの画面で、判定も本物です。カメラの代わりに、机の写真を加工して動きを付けた映像を使いました。覚える場面は3倍速です。",
+    dCredit: "机の写真：Sajjad Hussain M、Farah（Burst）。物の移動や付箋は合成です。",
+    rTitle: "工業部品での判定記録を見る（見逃しと過検出も含む）", rText: "同じ考え方の PC 用コマンド fmht inspect で、良品の写真50枚だけを覚え、一度も見せていない写真を判定した記録です。",
     live: "自分のカメラで試す →",
     pcb4: "電子基板", sheet: "板金の割れ", wire: "電線の皮むき", coin: "コインの刻印",
     all: "検査数", k1: "不良を発見", k2: "見逃し", k3: "過検出（良品なのに NG）",
@@ -15,7 +19,7 @@ const TXT = {
     sTitle: "厳しさは現場に合わせて変えられます",
     note: (n, p) => `「${p}」のテスト写真${n}枚すべてでの結果です。厳しくすると見逃しが減り、良品の誤った NG が増えます。`,
     tight: "← 厳しい", loose: "ゆるい →", missed: "見逃し", false: "過検出",
-    hTitle: "使い方", h1: "良品の写真を50枚ほどフォルダに入れて、一度だけ覚えさせます。",
+    hTitle: "製品の検査に使うとき（PC 用）", h1: "良品の写真を50枚ほどフォルダに入れて、一度だけ覚えさせます。",
     h2: "カメラの保存先フォルダを指定すると、届いた写真を自動で判定し、CSV とレポートに残します。普通の PC の CPU で1枚0.4秒ほどです。",
     h3: "良品なのに NG になったら、その画像を別のフォルダへ移すだけ。次から似た良品は OK になります。",
     lTitle: "正直に書くと、まだできないこと",
@@ -25,11 +29,15 @@ const TXT = {
     l4: "板金とコインは良品と不良品の撮影時期が違うため、撮影条件の差を拾っている可能性があり、実力より良く出ているかもしれません。",
     tTitle: "自分の部品で試す", tText: "オープンソース（Apache-2.0）です。写真は手元の PC の中だけで処理されます。まず test で、自分の部品での見逃しと過検出を数えてください。",
     more: "説明を読む（GitHub）",
-    credit: "写真は以下の公開データ（CC BY 4.0）を縮小し、判定結果を重ねたものです。板金は暗いため表示だけ明るくしています。表示する写真は良品14枚・不良品8枚を無作為に選びました（実際のラインの不良率とは異なります）。",
+    credit: "工業部品の写真は以下の公開データ（CC BY 4.0）を縮小し、判定結果を重ねたものです。板金は暗いため表示だけ明るくしています。表示する写真は良品14枚・不良品8枚を無作為に選びました（実際のラインの不良率とは異なります）。",
   },
   en: {
-    title: "Find defects from photos of good parts only",
-    lead: "It learns from 50 photos of good parts. No defect photos, no GPU. Playing below: recorded verdicts on photos it had never seen.",
+    title: "Whatever is not as usual glows red",
+    lead: "Point your camera at your desk and it learns it. When something goes missing or turns up, that spot glows. Nothing to prepare.",
+    d1: "Lean your phone on something and point it at your desk as it is.", d2: "It learns for about 15 seconds, then shows a green OK.", d3: "Take one thing away or put something down. The spot that changed glows red.",
+    dNote: "The video shows the real page with real verdicts. Instead of a camera it was fed edited photos of desks with some motion. The learning part plays at 3x speed.",
+    dCredit: "Desk photos: Sajjad Hussain M, Farah (Burst). Moved objects and the sticky note are edited in.",
+    rTitle: "See recorded results on industrial parts, mistakes included", rText: "The command line version for PCs, fmht inspect, uses the same idea. It learned 50 photos of good parts and judged photos it had never seen.",
     live: "Try it with your camera →",
     pcb4: "Circuit board", sheet: "Sheet metal cracks", wire: "Stripped wire", coin: "Coin embossing",
     all: "Inspected", k1: "defect found", k2: "missed", k3: "false alarm (good part marked NG)",
@@ -40,7 +48,7 @@ const TXT = {
     sTitle: "Set how strict it is",
     note: (n, p) => `Results on all ${n} test photos of “${p}”. Stricter misses fewer defects and rejects more good parts.`,
     tight: "← Strict", loose: "Lenient →", missed: "Missed defects", false: "False alarms",
-    hTitle: "How it is used", h1: "Put about 50 photos of good parts in a folder and let it learn them once.",
+    hTitle: "Inspecting products (on a PC)", h1: "Put about 50 photos of good parts in a folder and let it learn them once.",
     h2: "Point it at your camera's folder. New photos are judged as they arrive and logged to CSV and a report, in about 0.4 s each on an ordinary CPU.",
     h3: "Good part marked NG? Move its picture to another folder, and similar parts pass from then on.",
     lTitle: "What it cannot do yet",
@@ -50,7 +58,7 @@ const TXT = {
     l4: "Good and defective sheet metal and coins were photographed at different times, so those results may partly reflect the lighting and look better than they are.",
     tTitle: "Try it on your parts", tText: "Open source (Apache-2.0). Photos stay on your computer. Start with test to count misses and false alarms on your own parts.",
     more: "Read more on GitHub",
-    credit: "Photos come from the public datasets below (CC BY 4.0), resized, with results overlaid. Sheet metal is brightened for display only. The 14 good and 8 defective photos shown per product were drawn at random; real lines have far fewer defects.",
+    credit: "Photos of industrial parts come from the public datasets below (CC BY 4.0), resized, with results overlaid. Sheet metal is brightened for display only. The 14 good and 8 defective photos shown per product were drawn at random; real lines have far fewer defects.",
   },
 };
 const q = new URLSearchParams(location.search);
@@ -69,6 +77,8 @@ const later = (ms, f) => { clearTimeout(timer); const r = run; timer = setTimeou
 function text() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = T()[el.dataset.t];
+  const v = $("desk"), f = `assets/desk_${lang}.mp4`;
+  if (!v.src.endsWith(f)) { v.poster = `assets/desk_${lang}.jpg`; v.src = f; if (calm) v.autoplay = false; }
   $("lang").textContent = lang === "ja" ? "English" : "日本語";
   $("pause").textContent = playing ? T().pause : T().play;
   $("learn-t").textContent = T().learning;
@@ -196,4 +206,9 @@ $("sigma").oninput = (e) => {
   if (at >= 0 && at < data.items.length) heat(data.items[at]);
 };
 addEventListener("resize", () => { if (data && $("img").naturalWidth && !$("photo").hidden) heat(data.items[Math.min(at, data.items.length - 1)]); });
-open(prod);
+// the recorded results are laid out and played only once they are visible
+$("rec").ontoggle = () => {
+  if ($("rec").open && !data) { playing = true; open(prod); } else if (!$("rec").open && playing) $("pause").click();
+};
+if (q.has("p")) $("rec").open = true;
+text();

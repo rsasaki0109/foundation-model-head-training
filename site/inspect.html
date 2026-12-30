@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>良品の写真だけで外観検査 | fmht inspect</title>
-  <meta name="description" content="良品の写真50枚だけで不良の疑いを見つける外観検査。不良品の写真もGPUも不要。実際の判定結果を再生します。 Visual inspection learned from 50 photos of good parts only.">
-  <meta property="og:title" content="良品の写真だけで外観検査 | fmht inspect">
-  <meta property="og:description" content="良品50枚を覚えるだけ。不良品の写真もGPUも不要。実際の判定結果を、見逃しも含めて再生します。">
+  <title>いつもと違うところが赤く光る | fmht</title>
+  <meta name="description" content="机の上をカメラに映すと自動で覚え、なくなった物や増えた物が赤く光ります。端末の中だけで動きます。 Show your desk to the camera; whatever changes glows red.">
+  <meta property="og:title" content="いつもと違うところが赤く光る | fmht">
+  <meta property="og:description" content="机の上をカメラに映すだけ。なくなった物、増えた物、動いた物が赤く光ります。">
   <link rel="stylesheet" href="assets/style.css">
   <link rel="stylesheet" href="assets/inspect.css">
 </head>
@@ -27,6 +27,27 @@
 
   <a class="btn primary big" href="live.html" data-t="live"></a>
 
+  <div class="desk">
+    <video id="desk" muted autoplay loop playsinline controls preload="metadata"></video>
+    <div>
+      <ol class="how"><li data-t="d1"></li><li data-t="d2"></li><li data-t="d3"></li></ol>
+      <p class="sub" data-t="dNote"></p>
+    </div>
+  </div>
+
+  <section>
+    <h2 data-t="hTitle"></h2>
+    <ol class="how"><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li></ol>
+  </section>
+
+  <section>
+    <h2 data-t="lTitle"></h2>
+    <ul class="limits"><li data-t="l1"></li><li data-t="l2"></li><li data-t="l3"></li><li data-t="l4"></li></ul>
+  </section>
+
+  <details id="rec">
+    <summary data-t="rTitle"></summary>
+    <p class="sub" data-t="rText"></p>
   <div class="tabs" id="tabs" role="tablist"></div>
 
   <section class="floor">
@@ -58,16 +79,7 @@
       <div><span data-t="false"></span><div class="bar"><i id="b-fa" class="fa"></i></div><b id="t-fa"></b></div>
     </div>
   </section>
-
-  <section>
-    <h2 data-t="hTitle"></h2>
-    <ol class="how"><li data-t="h1"></li><li data-t="h2"></li><li data-t="h3"></li></ol>
-  </section>
-
-  <section>
-    <h2 data-t="lTitle"></h2>
-    <ul class="limits"><li data-t="l1"></li><li data-t="l2"></li><li data-t="l3"></li><li data-t="l4"></li></ul>
-  </section>
+  </details>
 
   <section>
     <h2 data-t="tTitle"></h2>
@@ -80,6 +92,7 @@ fmht inspect run  runs/part-a camera/ -o results --watch</code></pre>
   </section>
 
   <footer class="credit"><p data-t="credit"></p>
+    <p data-t="dCredit"></p>
     <p><a href="https://github.com/amazon-science/spot-diff">VisA (pcb4)</a> · <a href="https://zenodo.org/records/18731788">Sheet Metal Components with Crack Defects</a> · <a href="https://zenodo.org/records/16686806">Stripped Wire Dataset</a> · <a href="https://zenodo.org/records/18773634">CoinDefect6k</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p></footer>
 </main>
 <script src="assets/inspect.js" type="module"></script>

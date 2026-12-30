@@ -140,8 +140,12 @@ More examples:
 
 ## Visual inspection from good photos only
 
-**[Watch it run in the browser](https://rsasaki0109.github.io/foundation-model-head-training/inspect.html)** (recorded results on four products, mistakes included).
-**[Try it with your camera](https://rsasaki0109.github.io/foundation-model-head-training/live.html)**: show a good part, it learns by itself, and whatever differs glows red (runs on your device). Wrong result? Press “This is good” or “This is defective” and it learns on the spot.
+**[Try it with your camera](https://rsasaki0109.github.io/foundation-model-head-training/live.html)**: point it at your desk, it learns by itself, and whatever goes missing, turns up or moves glows red (runs on your device). Wrong result? Press “This is good” or “This is defective” and it learns on the spot. **[Watch the 30-second video](https://rsasaki0109.github.io/foundation-model-head-training/inspect.html)**
+
+<p align="center"><img src="docs/assets/desk.jpg" width="820" alt="A desk judged OK; the spot of a missing phone, a moved cup and a new sticky note glow red"></p>
+<p align="center"><sub>Real verdicts of the live page on edited photos of a desk (photo: Sajjad Hussain M, Burst).</sub></p>
+
+The same idea for products, on a PC:
 
 Defect photos are hard to collect, so `fmht inspect` needs none. It stores the frozen patch
 features of good parts and flags whatever is far from all of them. No training, no GPU.
@@ -155,9 +159,6 @@ fmht inspect run  runs/part-a camera/ -o results --watch  # judge new photos as 
 `run` writes `results.csv`, `report.html` and a picture of every NG part with the suspicious
 area marked. A restart continues where it stopped, and an unreadable photo is reported as
 ERROR, never as OK. The part is located automatically and the background is ignored: check `area.jpg` after `fit`.
-
-<p align="center"><img src="docs/assets/inspect.jpg" width="720" alt="Judged area, three detected defects, one accepted good board and one false alarm"></p>
-<p align="center"><sub>pcb4 from <a href="https://github.com/amazon-science/spot-diff">VisA</a> (CC BY 4.0), with overlays added.</sub></p>
 
 VisA, 50 good photos per product, DINOv2-S at 448 px, about 0.4 s per photo on a 4-core CPU:
 

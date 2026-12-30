@@ -68,3 +68,11 @@
 .credit { margin-top: 40px; font-size: .82rem; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .photo.in, .photo.scanning .scan, .learn img { animation: none; opacity: 1; } .photo .scan { display: none; } }
 .ins > .btn.big { margin-top: 16px; }
+.desk { display: grid; gap: 20px; margin-top: 20px; }
+.desk video { width: min(100%, 380px); aspect-ratio: 9 / 16; max-height: 82vh; margin: 0 auto; border-radius: 14px; background: #111318; display: block; }
+@media (min-width: 760px) { .desk { grid-template-columns: auto 1fr; gap: 40px; align-items: center; } .desk video { width: auto; height: 76vh; max-height: 680px; margin: 0; } }
+.desk .how { font-size: 1.1rem; }
+#rec { margin-top: 34px; border-top: 1px solid var(--line); padding-top: 14px; }
+#rec summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+#rec summary::before { content: "▸"; margin-right: 8px; }
+#rec[open] summary::before { content: "▾"; }

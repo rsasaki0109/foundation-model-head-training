@@ -11,6 +11,8 @@ const BANK_ALL = 3600;   // the same, with good parts taught later
 const TEACH = 8;         // frames per press of a teach button
 const NOVEL_TAUGHT = 0.05; // a taught good part is remembered more densely
 const BAD_PATCHES = 6, HARD_PATCHES = 12; // per frame: examples of a defect, and the oddest good patches
+const LOST_MARGIN = 1.7, LOST_FLOOR = 0.2; // stricter: a missing thing scores far higher than a change of light
+const VIEWS = 4, VIEWS_MAX = 32; // remembered views compared when looking for missing things, and kept
 const HEAD_WEIGHT = 2, RIDGE = 0.01, FOLDS = 4; // as in `fmht inspect`
 const TOP = 3;           // the score is the mean of the most suspicious patches (about 1 %)
 const MARGIN = 1.3, FLOOR = 0.15;
@@ -23,11 +25,11 @@ const AIM_MS = 3000, LEARN_MIN = 16, LEARN_MAX = 24, LEARN_MS = 8000;
 const TXT = {
   ja: {
     other: "English", back: "検査デモ", lib: "準備しています", dl: (a, b) => `初回だけモデルを読み込みます（${a} / ${b} MB）`,
-    cam: "カメラの使用を許可してください", aim: (s) => `良品を映してください（${s}）`, aimMsg: "試すだけなら、目の前の机の上で大丈夫です。このあと自動で覚えます。",
-    learn: "覚えています", learnMsg: "良品を映したまま、少しだけ動かしてください。良品がいくつかあれば、順に見せてください。",
-    ok: "OK", okMsg: "覚えたときと同じです。何か置いたり、動かしたりしてみてください。", ng: "NG", ngMsg: "赤いところが良品と違います",
+    cam: "カメラの使用を許可してください", aim: (s) => `いつもの状態を映してください（${s}）`, aimMsg: "目の前の机の上で大丈夫です。このあと自動で覚えます。",
+    learn: "覚えています", learnMsg: "そのまま映していてください。",
+    ok: "OK", okMsg: "いつもと同じです。何か置いたり、どけたりしてみてください。", ng: "NG", ngMsg: "赤いところが、いつもと違います",
     diff: "別の物が映っています", diffMsg: "これを検査したいときは「覚え直す」を押してください。",
-    n: "NG の回数", again: "覚え直す", tip: "傷・汚れ・欠け・部品の有無など、見た目の違いを探します。明るさや向きが大きく変わると、良品でも赤くなることがあります。映像は端末の外へ送られません。",
+    n: "NG の回数", again: "覚え直す", tip: "増えた物、なくなった物、傷や汚れを探します。スマホは何かに立てかけると安定します。同じ製品の良品がいくつかあれば、覚えている間に順に見せてください。明るさや向きが大きく変わると、変わっていなくても赤くなることがあります。映像は端末の外へ送られません。",
     perf: (ms) => `1回の判定 ${ms} ms`, noCam: "カメラを使えません", noCamMsg: "ブラウザの設定でカメラを許可してから、もう一度お試しください。", retry: "もう一度",
     ask: "判定が違ったら教えてください", good: "これは良品", bad: "これは不良", undo: "取り消す", taught: (g, b) => `教えた数：良品 ${g}・不良 ${b}`,
     tGood: "良品として覚えています", tBad: "不良として覚えています", tMsg: "そのまま映していてください。", full: "これ以上は覚えられません。「覚え直す」を押してください。",
@@ -35,11 +37,11 @@ const TXT = {
   },
   en: {
     other: "日本語", back: "Inspection demo", lib: "Getting ready", dl: (a, b) => `Loading the model, first time only (${a} / ${b} MB)`,
-    cam: "Please allow the camera", aim: (s) => `Show a good part (${s})`, aimMsg: "Just trying it out? The desk in front of you will do. It is remembered automatically.",
-    learn: "Learning", learnMsg: "Keep the good part in view and move it a little. If you have several, show them one after another.",
-    ok: "OK", okMsg: "Same as what it learned. Try adding or moving something.", ng: "NG", ngMsg: "Red areas differ from the good part",
+    cam: "Please allow the camera", aim: (s) => `Show how it should look (${s})`, aimMsg: "The desk in front of you will do. It is remembered automatically.",
+    learn: "Learning", learnMsg: "Keep it in view.",
+    ok: "OK", okMsg: "As usual. Try adding something or taking something away.", ng: "NG", ngMsg: "Red areas are not as usual",
     diff: "This is something else", diffMsg: "To inspect this instead, press “Learn again”.",
-    n: "NG count", again: "Learn again", tip: "It looks for visible differences: scratches, dirt, chips, missing pieces. A big change of light or angle can turn a good part red. The video never leaves your device.",
+    n: "NG count", again: "Learn again", tip: "It looks for things added, things missing, scratches and dirt. Lean the phone on something to keep it steady. To inspect products, show several good ones while it learns. A big change of light or angle can turn things red although nothing changed. The video never leaves your device.",
     perf: (ms) => `${ms} ms per check`, noCam: "Cannot use the camera", noCamMsg: "Allow the camera in your browser settings and try again.", retry: "Try again",
     ask: "Wrong result? Teach it", good: "This is good", bad: "This is defective", undo: "Undo", taught: (g, b) => `Taught: ${g} good, ${b} defective`,
     tGood: "Learning this as good", tBad: "Learning this as defective", tMsg: "Keep it in view.", full: "The memory is full. Press “Learn again”.",
@@ -54,6 +56,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------------------------------------------------------------- memory of good patches
 export class Memory {
   constructor() { this.bank = new Float32Array(BANK_ALL * D); this.tint = new Float32Array(BANK_ALL * 2); this.n = 0; this.seen = []; this.limit = Infinity;
+    this.views = []; this.lost = Infinity; // whole good frames, and the limit for things missing from them
     this.frames = []; this.pos = []; this.bad = []; this.odd = []; this.head = null; this.undo = []; }
   /** (P, D) unit features + (P, 2) tints -> distance of every patch to the nearest remembered one */
   distance({ f, c }) {
@@ -86,13 +89,60 @@ export class Memory {
   }
   learn(x) {
     const d = this.distance(x);
-    if (this.n) this.frames.push({ f: x.f, d }); // how new a good view still looks, before learning it
+    if (this.n) this.frames.push({ f: x.f, c: x.c, d }); // how new a good view still looks, before learning it
     this.add(x, d, BANK_MAX, NOVEL);
   }
   finish() {
     this.frames = this.frames.slice(this.frames.length >> 1); // the early ones are new for want of memory
     for (const fr of this.frames) fr.odd = Memory.worst(fr.f, fr.d, HARD_PATCHES);
+    this.views = [...this.frames];
+    // each view against views taken a little earlier or later, not its near copies
+    const apart = this.views.map((x, i) => this.missing(x, this.views.filter((_, j) => Math.abs(i - j) > 2))?.score).filter((v) => v !== undefined);
+    if (apart.length) this.lost = Math.max(LOST_FLOOR, LOST_MARGIN * apart.sort((a, b) => a - b)[apart.length >> 1]);
     this.fit();
+  }
+  /**
+   * The other direction: is everything that belongs in the picture still there? For each patch of a similar
+   * good view, the distance to the nearest patch now, wherever that is. Drawn where the thing used to be.
+   */
+  missing({ f, c }, views = this.views) {
+    const near = views.map((v) => {
+      let s = 0;
+      for (const p of INNER) for (let j = p * D; j < (p + 1) * D; j++) s += f[j] * v.f[j];
+      return [s, v];
+    }).sort((a, b) => b[0] - a[0]).slice(0, VIEWS);
+    let best = null;
+    for (const [, v] of near) {
+      const d = new Float32Array(P), dx = [], dy = [];
+      for (const q of INNER) {
+        let top = -9, at = 0;
+        for (let p = 0; p < P; p++) {
+          let s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+          for (let j = 0, a = q * D, b = p * D; j < D; j += 4) {
+            s0 += v.f[a + j] * f[b + j]; s1 += v.f[a + j + 1] * f[b + j + 1];
+            s2 += v.f[a + j + 2] * f[b + j + 2]; s3 += v.f[a + j + 3] * f[b + j + 3];
+          }
+          const u = v.c[2 * q] - c[2 * p], w = v.c[2 * q + 1] - c[2 * p + 1], s = s0 + s1 + s2 + s3 - TINT * (u * u + w * w);
+          if (s > top) { top = s; at = p; }
+        }
+        d[q] = 1 - top;
+        dx.push((at % G) - (q % G)); dy.push(Math.floor(at / G) - Math.floor(q / G));
+      }
+      const score = Memory.score(d);
+      if (!best || score < best.score) best = { score, d, dx, dy };
+    }
+    if (!best) return null;
+    const mid = (a) => a.sort((x, y) => x - y)[a.length >> 1], X = mid(best.dx), Y = mid(best.dy), map = new Float32Array(P); // camera moved by X, Y
+    for (const q of INNER) {
+      const x = (q % G) + X, y = Math.floor(q / G) + Y;
+      if (x >= 0 && x < G && y >= 0 && y < G) map[y * G + x] = best.d[q];
+    }
+    return { score: best.score, map };
+  }
+  /** what differs in either direction, both on the scale of `limit` */
+  judge(x) {
+    const raw = this.distance(x), d = this.boost(x.f, raw), m = this.missing(x), k = this.limit / this.lost;
+    return m ? { raw, d: d.map((v, p) => Math.max(v, k * m.map[p])), score: Math.max(Memory.score(d), k * m.score) } : { raw, d, score: Memory.score(d) };
   }
   /** the k most suspicious patches of a frame */
   static worst(f, d, k) {
@@ -100,17 +150,18 @@ export class Memory {
   }
   /** Teach frames that a person judged. Append-only, so the last lesson can be taken back. */
   teach(kind, frames) {
-    this.undo.push({ kind, n: this.n, pos: this.pos.length, bad: this.bad.length, odd: this.odd.length });
+    this.undo.push({ kind, n: this.n, views: [...this.views], pos: this.pos.length, bad: this.bad.length, odd: this.odd.length });
     for (const x of frames) {
       const d = this.distance(x);
       if (kind === "bad") { this.pos.push(...Memory.worst(x.f, d, BAD_PATCHES)); this.bad.push({ f: x.f, d }); }
-      else { this.odd.push(...Memory.worst(x.f, d, HARD_PATCHES)); this.add(x, d, BANK_ALL, NOVEL_TAUGHT); }
+      else { this.views.push(x); this.odd.push(...Memory.worst(x.f, d, HARD_PATCHES)); this.add(x, d, BANK_ALL, NOVEL_TAUGHT); }
     }
+    if (this.views.length > VIEWS_MAX) this.views.splice(0, this.views.length - VIEWS_MAX);
     this.fit();
   }
   back() {
     const u = this.undo.pop();
-    if (u) { this.n = u.n; this.pos.length = u.pos; this.bad.length = u.bad; this.odd.length = u.odd; this.fit(); }
+    if (u) { this.n = u.n; this.views = u.views; this.pos.length = u.pos; this.bad.length = u.bad; this.odd.length = u.odd; this.fit(); }
   }
   /** head response of every patch, added to its distance */
   boost(f, d, head = this.head) {
@@ -320,8 +371,8 @@ async function teach(first) {
   buttons(true);
 }
 
-function verdict(d, raw) {
-  S.scores.push(Memory.score(d));
+function verdict(score, raw) {
+  S.scores.push(score);
   if (S.scores.length > 3) S.scores.shift();
   const mid = [...S.scores].sort((a, b) => a - b)[S.scores.length >> 1], lim = S.mem.limit * (S.last === "ng" ? HOLD : 1);
   const share = raw.reduce((n, x) => n + (x > lim), 0) / P; // another object is far from the memory, whatever the head says
@@ -336,10 +387,10 @@ async function loop() {
     if (dead) break;
     if (S.teach && x) { await teach(x); continue; }
     if (document.hidden) { await sleep(300); continue; }
-    const t0 = performance.now(), now = await features(v), raw = S.mem.distance(now), d = S.mem.boost(now.f, raw);
+    const t0 = performance.now(), now = await features(v), { raw, d, score } = S.mem.judge(now);
     if (S.teach || S.relearn) continue; // pressed while this frame was computed: the lesson is the frame on screen then
     x = now;
-    const k = verdict(d, raw);
+    const k = verdict(score, raw);
     ms = ms ? 0.8 * ms + 0.2 * (performance.now() - t0) : performance.now() - t0;
     paint(k === "ng" ? d : null);
     say(k, k === "other" ? "diff" : k, k === "other" ? "diffMsg" : `${k}Msg`);
